@@ -1,0 +1,56 @@
+{% extends "events/base.html" %}
+{% block title %}Join {{ event.name }}{% endblock %}
+{% block content %}
+<div class="card auth-card" style="max-width:520px">
+  <p class="kicker">Confirm registration</p>
+  <h1>{{ event.name }}</h1>
+  <p class="muted">{{ event.venue }} · {{ event.start_date|date:"D, M j" }}</p>
+
+  {% if existing %}
+    <div class="card callout flat">You're already in: {% for e in existing %}<strong>{{ e.division.name }}</strong>{% if not forloop.last %}, {% endif %}{% endfor %}.
+      <a href="{% url 'events:me' event.slug %}">See your schedule</a></div>
+  {% endif %}
+
+  {% if available %}
+  <form method="post" id="join-form" class="form" data-once>
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {% if preselected %}
+      <input type="hidden" name="division" value="{{ preselected.pk }}" data-format="{{ preselected.format }}" checked>
+      <div class="card flat" style="margin-bottom:14px">
+        <strong>{{ preselected.name }}</strong>
+        <div class="chips"><span class="chip">{% if preselected.is_scramble %}Scramble — you register on your own{% else %}Fixed doubles — register with a partner{% endif %}</span>
+          <span class="spots {% if not preselected.spots_remaining %}full{% endif %}">{{ preselected.spots_label }} left</span></div>
+        {% if available|length > 1 %}<a href="{% url 'events:join' event.slug %}?all=1" style="font-size:.85rem">Choose a different division</a>{% endif %}
+      </div>
+      {% if not preselected.is_scramble %}
+      <div id="partner-fields">
+        <p>{{ form.partner.label_tag }}{{ form.partner }}<span class="helptext">{{ form.partner.help_text }}</span>{{ form.partner.errors }}</p>
+        <p>{{ form.team_name.label_tag }}{{ form.team_name }}</p>
+      </div>
+      {% endif %}
+    {% else %}
+      <fieldset>
+        <legend>Choose a division</legend>
+        {{ form.division.errors }}
+        {% for d in available %}
+          <label class="card flat" style="display:flex;gap:10px;align-items:center;margin-bottom:8px;padding:10px 12px;font-weight:500">
+            <input type="radio" name="division" value="{{ d.pk }}" data-format="{{ d.format }}" {% if form.division.value|stringformat:"s" == d.pk|stringformat:"s" %}checked{% endif %} required>
+            <span><strong>{{ d.name }}</strong><br><small class="muted">{% if d.is_scramble %}Scramble — individual entry{% else %}Fixed doubles — bring a partner{% endif %} · {{ d.spots_label }}</small></span>
+          </label>
+        {% endfor %}
+      </fieldset>
+      <div id="partner-fields" class="hide">
+        <p>{{ form.partner.label_tag }}{{ form.partner }}<span class="helptext">{{ form.partner.help_text }}</span>{{ form.partner.errors }}</p>
+        <p>{{ form.team_name.label_tag }}{{ form.team_name }}</p>
+      </div>
+    {% endif %}
+    <p class="muted" style="font-size:.88rem">Joining as <strong>{{ user.player.display_name|default:user.email }}</strong> ({{ user.player.get_skill_level_display|default:"level not set" }}).</p>
+    <button type="submit" class="btn join block" data-busy="Saving your spot…">Confirm</button>
+  </form>
+  {% else %}
+    <div class="card warn flat">Every division you can join is full.</div>
+  {% endif %}
+  <p style="margin-top:12px"><a href="{{ event.get_absolute_url }}">Back to event</a></p>
+</div>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "events/base.html" %}
+{% load pb %}
+{% block title %}Withdraw {{ entry.name }}{% endblock %}
+{% block content %}
+{% include "events/organize/_nav.html" %}
+<h1>Withdraw {{ entry.name }}</h1>
+<p class="muted">{{ entry.division.name }}. Preview below — nothing changes until you confirm.</p>
+
+<h2>Completed results ({{ completed|length }}) — kept as played</h2>
+{% for m in completed %}{% match_card m %}{% empty %}<p class="muted">None.</p>{% endfor %}
+
+<form method="post" data-once>
+  {% csrf_token %}
+  <h2>Future matches ({{ future|length }}) — choose what happens</h2>
+  {% for m in future %}
+    <div class="card flat">
+      {% match_card m %}
+      <div class="btn-row" style="margin-top:8px" role="radiogroup" aria-label="Resolution">
+        <label><input type="radio" name="m{{ m.pk }}" value="forfeit" checked> Forfeit — opponent wins {{ event.forfeit_points }}–0</label>
+        <label><input type="radio" name="m{{ m.pk }}" value="cancel"> Cancel — not counted for anyone</label>
+        <label><input type="radio" name="m{{ m.pk }}" value="keep"> Keep for now (edit or substitute later)</label>
+      </div>
+    </div>
+  {% empty %}
+    <p class="muted">No future matches.</p>
+  {% endfor %}
+  <p>The entry frees its spot. Its completed results and the players who earned them stay in the standings.</p>
+  <button class="btn danger" type="submit" data-busy="Applying…">Confirm withdrawal</button>
+  <a class="btn ghost" href="{% url 'events:org_roster' event.slug %}">Cancel</a>
+</form>
+{% endblock %}

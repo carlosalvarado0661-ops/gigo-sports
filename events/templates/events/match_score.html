@@ -1,0 +1,63 @@
+{% extends "events/base.html" %}
+{% load pb %}
+{% block title %}Score{% endblock %}
+{% block content %}
+<div class="auth-card" style="max-width:520px">
+  <p class="kicker"><a href="{{ match.event.get_absolute_url }}">{{ match.event.name }}</a> · {{ match.division.name }}</p>
+  <h1>{% if match.is_done %}Result{% else %}Enter score{% endif %}</h1>
+  {% match_card match %}
+
+  {% if allowed %}
+    <form method="post" class="card" style="margin-top:12px" data-once>
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <input type="hidden" name="action" value="score">
+      <div class="form-grid two">
+        <p><label for="id_score_a">{{ match.label_a }}</label>{{ form.score_a }}</p>
+        <p><label for="id_score_b">{{ match.label_b }}</label>{{ form.score_b }}</p>
+      </div>
+      <button class="btn block join" type="submit" data-busy="Saving…">{% if match.is_done %}Save correction{% else %}Save score{% endif %}</button>
+      {% if match.is_done %}<p class="muted" style="font-size:.85rem">Corrections replace the old score; standings are recalculated, never double counted.</p>{% endif %}
+    </form>
+    {% if staff %}
+      <form method="post" class="card flat">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <input type="hidden" name="action" value="forfeit">
+        <h3>Record a forfeit</h3>
+        <p class="muted">The winner is credited {{ match.event.forfeit_points }}–0.</p>
+        <div class="btn-row">
+          <button class="btn light small" name="winner" value="A" type="submit">{{ match.label_a }} wins by forfeit</button>
+          <button class="btn light small" name="winner" value="B" type="submit">{{ match.label_b }} wins by forfeit</button>
+        </div>
+      </form>
+      {% if match.is_done %}
+      <form method="post" class="inline">
+        {% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="action" value="clear">
+        <button class="btn danger small" type="submit" data-confirm="Clear this result and return the match to scheduled?">Clear result</button>
+      </form>
+      {% endif %}
+    {% endif %}
+  {% else %}
+    <div class="card warn" style="margin-top:12px">{{ reason }}</div>
+  {% endif %}
+
+  {% if match.disputed %}<div class="card bad">Disputed{% if match.dispute_note %}: “{{ match.dispute_note }}”{% endif %}. The director will review it.</div>{% endif %}
+  {% if can_dispute %}
+    <form method="post" action="{% url 'events:match_dispute' match.pk %}" class="card flat">
+      {% csrf_token %}
+      <label for="note">Think this score is wrong?</label>
+      <input id="note" name="note" type="text" maxlength="240" placeholder="What should it be?">
+      <button class="btn small light" type="submit" style="margin-top:8px">Flag for the director</button>
+    </form>
+  {% endif %}
+
+  {% if audits %}
+    <h3>History</h3>
+    <ul class="muted" style="font-size:.88rem">
+      {% for a in audits %}<li>{{ a.at|date:"M j, g:i A" }} — {{ a.user.player.display_name|default:a.user.email }}: {{ a.action }} {% if a.old_value %}{{ a.old_value }} → {% endif %}{{ a.new_value }} {{ a.note }}</li>{% endfor %}
+    </ul>
+  {% endif %}
+  <p><a href="{{ next }}">Back</a></p>
+</div>
+{% endblock %}

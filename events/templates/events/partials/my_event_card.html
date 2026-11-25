@@ -1,0 +1,22 @@
+{% load pb %}<article class="card">
+  <div class="event-row">
+    <div>
+      <h3><a href="{% url 'events:me' row.event.slug %}">{{ row.event.name }}</a></h3>
+      <div class="meta">{{ row.event.venue }} · {% for e in row.info.entries %}{{ e.division.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+    </div>
+    {% if row.event.status == 'live' %}<span class="chip live">Live</span>{% endif %}
+  </div>
+  {% with m=row.info.match %}
+  {% if m %}
+    <div class="next-match" style="margin-top:10px">
+      <div class="label">Your next match</div>
+      <div class="big">{{ m.start_time|t12|default:"Time TBD" }} {% if m.court %}<span class="court">Court {{ m.court }}</span>{% endif %}</div>
+      <div>{% if m.meeting %}{{ m.meeting.date|date:"D, M j" }} · {{ m.meeting.title }}{% endif %}</div>
+      {% if row.info.partner %}<div>With <strong>{{ row.info.partner|join:" & " }}</strong></div>{% endif %}
+      <div>vs <strong>{{ row.info.opponents|join:" & "|default:"TBD" }}</strong></div>
+    </div>
+  {% else %}
+    <p class="muted" style="margin-top:8px">{{ row.info.message }}</p>
+  {% endif %}
+  {% endwith %}
+</article>

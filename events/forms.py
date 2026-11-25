@@ -1,0 +1,220 @@
+from django import forms
+
+from .models import Division, Entry, Event, EventRole, Match, Meeting, MeetingPlan
+
+DATE = forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d')
+TIME = forms.TimeInput(attrs={'type': 'time'}, format='%H:%M')
+
+
+class EventForm(forms.ModelForm):
+    class Meta:
+        model = Event
+        fields = ['name', 'kind', 'venue', 'address', 'start_date', 'end_date', 'description',
+                  'visibility', 'status', 'registration_status', 'player_scoring', 'ranking_basis',
+                  'forfeit_points']
+        widgets = {'start_date': DATE, 'end_date': DATE, 'description': forms.Textarea(attrs={'rows': 3})}
+        labels = {'registration_status': 'Registration', 'status': 'Event status',
+                  'ranking_basis': 'Official ranking basis (whole event)',
+                  'player_scoring': 'Players may enter scores for their own matches'}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk and self.instance.play_started:
+            self.fields['kind'].disabled = True
+            self.fields['kind'].help_text = 'Locked: play has started.'
+            if self.instance.divisions.filter(seeds_published=True).exists():
+                self.fields['ranking_basis'].disabled = True
+                self.fields['ranking_basis'].help_text = 'Locked: playoff seeds are published.'
+
+    def clean(self):
+        data = super().clean()
+        s, e = data.get('start_date'), data.get('end_date')
+        if s and e and e < s:
+            self.add_error('end_date', 'End date is before the start date.')
+        return data
+
+
+class DivisionForm(forms.ModelForm):
+    class Meta:
+        model = Division
+        fields = ['level', 'category', 'format', 'capacity', 'playoff_size']
+        labels = {'capacity': 'Capacity (teams for fixed doubles, players for a scramble)',
+                  'playoff_size': 'Finish with'}
+
+    def __init__(self, *args, event=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.event = event or getattr(self.instance, 'event', None)
+        if self.instance.pk and self.instance.matches.exists():
+            self.fields['format'].disabled = True
+            self.fields['format'].help_text = 'Locked: matches exist for this division.'
+        if self.instance.pk and self.instance.seeds_published:
+            self.fields['playoff_size'].disabled = True
+            self.fields['playoff_size'].help_text = 'Locked: seeds are published.'
+
+    def clean(self):
+        data = super().clean()
+        cap = data.get('capacity')
+        if self.instance.pk and cap is not None and cap < self.instance.spots_taken:
+            self.add_error('capacity', f'{self.instance.spots_taken} spots are already taken.')
+        if data.get('format') == Division.SCRAMBLE and data.get('playoff_size'):
+            self.add_error('playoff_size', 'Playoff brackets are for fixed teams. Scrambles finish on the leaderboard.')
+        if cap is not None and cap < 2:
+            self.add_error('capacity', 'Capacity must be at least 2.')
+        return data
+
+
+class MeetingForm(forms.ModelForm):
+    class Meta:
+        model = Meeting
+        fields = ['label', 'date', 'start_time', 'end_time', 'courts', 'slot_minutes', 'rest_minutes']
+        widgets = {'date': DATE, 'start_time': TIME, 'end_time': TIME}
+        labels = {'label': 'Name (optional)', 'slot_minutes': 'Match slot (minutes, incl. changeover)',
+                  'rest_minutes': 'Minimum rest between matches (minutes)'}
+
+    def clean(self):
+        data = super().clean()
+        s, e = data.get('start_time'), data.get('end_time')
+        if s and e and e <= s:
+            self.add_error('end_time', 'End time must be after the start time.')
+        if data.get('courts') == 0:
+            self.add_error('courts', 'At least one court is needed.')
+        if data.get('slot_minutes') is not None and data['slot_minutes'] < 5:
+            self.add_error('slot_minutes', 'Slots must be at least 5 minutes.')
+        return data
+
+
+class PlanForm(forms.ModelForm):
+    absent = forms.ModelMultipleChoiceField(queryset=Entry.objects.none(), required=False,
+                                            widget=forms.CheckboxSelectMultiple,
+                                            label='Not attending this meeting')
+
+    class Meta:
+        model = MeetingPlan
+        fields = ['rule', 'matches_per_entry', 'total_matches', 'target_choice', 'rematch_policy', 'absent']
+        labels = {'rule': 'Who plays whom', 'matches_per_entry': 'Matches per participant',
+                  'total_matches': 'Total matches this meeting', 'target_choice': 'When numbers do not fit',
+                  'rematch_policy': 'Rematches'}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        division = self.instance.division
+        self.fields['absent'].queryset = division.active_entries()
+        self.fields['absent'].label_from_instance = lambda e: e.name
+        rules = [c for c in MeetingPlan.RULE_CHOICES
+                 if (c[0] == 'rotation') == division.is_scramble or c[0] == 'count']
+        self.fields['rule'].choices = rules
+        unit = division.unit
+        self.fields['matches_per_entry'].label = f'Matches per {unit}'
+        self.fields['matches_per_entry'].widget.attrs.update({'min': 1, 'inputmode': 'numeric'})
+        self.fields['total_matches'].widget.attrs.update({'min': 1, 'inputmode': 'numeric'})
+        if division.is_scramble:
+            self.fields['rematch_policy'].label = 'Repeat partners/opponents'
+
+
+class RequestedPairingForm(forms.Form):
+    entry_a = forms.ModelChoiceField(queryset=Entry.objects.none(), label='Team')
+    entry_b = forms.ModelChoiceField(queryset=Entry.objects.none(), label='vs')
+
+    def __init__(self, *args, division=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        qs = division.active_entries()
+        for f in ('entry_a', 'entry_b'):
+            self.fields[f].queryset = qs
+            self.fields[f].label_from_instance = lambda e: e.name
+
+    def clean(self):
+        data = super().clean()
+        if data.get('entry_a') and data.get('entry_a') == data.get('entry_b'):
+            raise forms.ValidationError('Pick two different teams.')
+        return data
+
+
+class MatchEditForm(forms.ModelForm):
+    slot_index = forms.TypedChoiceField(coerce=int, required=False, empty_value=None, label='Time')
+    court = forms.TypedChoiceField(coerce=int, required=False, empty_value=None)
+
+    class Meta:
+        model = Match
+        fields = ['slot_index', 'court', 'a1', 'a2', 'b1', 'b2', 'reschedule_note']
+        labels = {'a1': 'Side A', 'a2': 'Side A partner', 'b1': 'Side B', 'b2': 'Side B partner',
+                  'reschedule_note': 'Reschedule note (shown to players)'}
+
+    def __init__(self, *args, meeting=None, division=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        meeting = meeting or self.instance.meeting
+        division = division or self.instance.division
+        times = [(s, t.strftime('%I:%M %p').lstrip('0')) for s, t in enumerate(meeting.slot_times())]
+        last = self.instance.slot_index
+        if last is not None and last >= len(times):
+            times.append((last, meeting.slot_time(last).strftime('%I:%M %p').lstrip('0') + ' (outside window)'))
+        self.fields['slot_index'].choices = [('', '— Unscheduled —')] + times
+        self.fields['court'].choices = [('', '—')] + [(c, f'Court {c}') for c in range(1, meeting.courts + 1)]
+        qs = Entry.objects.filter(division=division).filter(status=Entry.ACTIVE) | Entry.objects.filter(
+            pk__in=[x for x in (self.instance.a1_id, self.instance.a2_id, self.instance.b1_id,
+                                self.instance.b2_id) if x])
+        for f in ('a1', 'a2', 'b1', 'b2'):
+            self.fields[f].queryset = qs.distinct()
+            self.fields[f].label_from_instance = lambda e: e.name + ('' if e.is_active else ' (withdrawn)')
+        if not division.is_scramble:
+            del self.fields['a2']
+            del self.fields['b2']
+            self.fields['a1'].label, self.fields['b1'].label = 'Team A', 'Team B'
+        else:
+            self.fields['a1'].label, self.fields['a2'].label = 'Side A player', 'Side A partner'
+            self.fields['b1'].label, self.fields['b2'].label = 'Side B player', 'Side B partner'
+        for f in ('a1', 'b1'):
+            self.fields[f].required = True
+
+    def clean(self):
+        data = super().clean()
+        picked = [data.get(f) for f in ('a1', 'a2', 'b1', 'b2') if data.get(f)]
+        if len(picked) != len(set(picked)):
+            raise forms.ValidationError('The same team or player appears twice in this match.')
+        if (data.get('slot_index') is None) != (data.get('court') is None):
+            raise forms.ValidationError('Choose both a time and a court, or neither.')
+        return data
+
+
+class JoinForm(forms.Form):
+    division = forms.ModelChoiceField(queryset=Division.objects.none(), widget=forms.RadioSelect,
+                                      empty_label=None)
+    partner = forms.CharField(required=False, max_length=120, label='Partner’s name or email',
+                              help_text='If your partner has an account, use their email to link it.')
+    team_name = forms.CharField(required=False, max_length=80, label='Team name (optional)')
+
+    def __init__(self, *args, divisions=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['division'].queryset = divisions
+        self.fields['division'].label_from_instance = (
+            lambda d: f'{d.name} · {"Scramble" if d.is_scramble else "Fixed doubles"} · {d.spots_label}')
+
+    def clean(self):
+        data = super().clean()
+        d = data.get('division')
+        if d and not d.is_scramble and not (data.get('partner') or '').strip():
+            self.add_error('partner', 'Fixed doubles needs a partner.')
+        return data
+
+
+class StaffEntryForm(forms.Form):
+    player_email = forms.EmailField(label='Player email (must have an account)')
+    partner = forms.CharField(required=False, max_length=120, label='Partner name or email (fixed doubles)')
+    team_name = forms.CharField(required=False, max_length=80)
+
+
+class StaffForm(forms.Form):
+    email = forms.EmailField()
+    role = forms.ChoiceField(choices=EventRole.ROLE_CHOICES)
+
+
+class ScoreForm(forms.Form):
+    score_a = forms.IntegerField(min_value=0, max_value=99,
+                                 widget=forms.NumberInput(attrs={'inputmode': 'numeric', 'class': 'score-input'}))
+    score_b = forms.IntegerField(min_value=0, max_value=99,
+                                 widget=forms.NumberInput(attrs={'inputmode': 'numeric', 'class': 'score-input'}))
+
+
+class SubstituteForm(forms.Form):
+    slot = forms.ChoiceField(choices=[('player1', 'Player 1'), ('player2', 'Player 2 / partner')],
+                             widget=forms.RadioSelect, initial='player2')
+    substitute = forms.CharField(max_length=120, label='Substitute’s email (or name for a guest partner)')

@@ -1,0 +1,28 @@
+{% load pb %}<div class="match {% if m.is_done %}done{% endif %} {% if m.slot_index is None and not m.is_done %}unplaced{% endif %}">
+  {% if show_meta %}
+  <div class="meta">
+    {% if m.slot_index is not None %}<span><strong>{{ m.start_time|t12 }}</strong></span><span>Court {{ m.court }}</span>{% else %}<span class="chip bad">Unscheduled</span>{% endif %}
+    <span>{{ m.division.name }}</span>
+    {% if m.stage == 'playoff' %}<span class="chip scope">Playoff</span>{% endif %}
+  </div>
+  {% endif %}
+  {% with w=m.winner_side %}
+  <div class="side {% if w == 'A' %}win{% endif %}">
+    <span>{{ m.label_a }}{% if not m.division.is_scramble and m.players_a and m.players_a != m.label_a %} <small class="muted">({{ m.players_a }})</small>{% endif %}</span>
+    <span class="score">{% if m.status == 'completed' %}{{ m.score_a }}{% elif m.status == 'forfeit' and w == 'A' %}W{% endif %}</span>
+  </div>
+  <div class="side {% if w == 'B' %}win{% endif %}">
+    <span>{{ m.label_b }}{% if not m.division.is_scramble and m.players_b and m.players_b != m.label_b %} <small class="muted">({{ m.players_b }})</small>{% endif %}</span>
+    <span class="score">{% if m.status == 'completed' %}{{ m.score_b }}{% elif m.status == 'forfeit' and w == 'B' %}W{% endif %}</span>
+  </div>
+  {% endwith %}
+  {% if m.status != 'scheduled' or m.was_rescheduled or m.disputed or show_score_link %}
+  <div class="tags chips">
+    {% if m.status == 'forfeit' %}<span class="chip warn">Forfeit</span>{% endif %}
+    {% if m.status == 'cancelled' %}<span class="chip">Cancelled</span>{% endif %}
+    {% if m.was_rescheduled %}<span class="chip scope">Rescheduled{% if m.reschedule_note %}: {{ m.reschedule_note }}{% endif %}</span>{% endif %}
+    {% if m.disputed %}<span class="chip bad">Disputed</span>{% endif %}
+    {% if show_score_link %}<a class="btn small {% if m.is_done %}light{% endif %}" href="{% url 'events:match_score' m.pk %}?next={{ request.get_full_path|urlencode }}">{% if m.is_done %}Correct score{% else %}Enter score{% endif %}</a>{% endif %}
+  </div>
+  {% endif %}
+</div>

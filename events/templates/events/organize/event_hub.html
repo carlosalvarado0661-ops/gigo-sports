@@ -1,0 +1,96 @@
+{% extends "events/base.html" %}
+{% load pb %}
+{% block title %}Manage · {{ event.name }}{% endblock %}
+{% block content %}
+{% include "events/organize/_nav.html" %}
+<h1>{{ event.name }}</h1>
+
+<div class="grid three">
+  <div class="card">
+    <p class="kicker">Event status</p>
+    <div class="chips">{% if event.status == 'live' %}<span class="chip live">Live</span>{% else %}<span class="chip">{{ event.get_status_display }}</span>{% endif %}</div>
+    <form method="post" action="{% url 'events:org_event_quick' event.slug %}" class="btn-row" style="margin-top:8px">
+      {% csrf_token %}<input type="hidden" name="what" value="status">
+      {% if event.status != 'live' %}<button class="btn small" name="value" value="live">Go live</button>{% endif %}
+      {% if event.status == 'draft' %}<button class="btn small light" name="value" value="upcoming">Announce (upcoming)</button>{% endif %}
+      {% if event.status == 'live' %}<button class="btn small light" name="value" value="completed">Mark completed</button>{% endif %}
+    </form>
+  </div>
+  <div class="card">
+    <p class="kicker">Registration</p>
+    <div class="chips"><span class="chip {% if event.registration_status == 'open' %}ok{% endif %}">{{ event.get_registration_status_display }}</span></div>
+    <form method="post" action="{% url 'events:org_event_quick' event.slug %}" style="margin-top:8px">
+      {% csrf_token %}<input type="hidden" name="what" value="registration">
+      <button class="btn small light">{% if event.registration_status == 'open' %}Close registration{% else %}Open registration{% endif %}</button>
+    </form>
+  </div>
+  <div class="card">
+    <p class="kicker">Player scoring</p>
+    <div class="chips"><span class="chip {% if event.player_scoring %}ok{% endif %}">{% if event.player_scoring %}Players can enter their own scores{% else %}Staff only{% endif %}</span></div>
+    <form method="post" action="{% url 'events:org_event_quick' event.slug %}" style="margin-top:8px">
+      {% csrf_token %}<input type="hidden" name="what" value="player_scoring">
+      <button class="btn small light">{% if event.player_scoring %}Disable{% else %}Enable{% endif %} player scoring</button>
+    </form>
+  </div>
+</div>
+
+{% if disputes %}
+  <div class="card bad">
+    <h3>Disputed scores</h3>
+    {% for m in disputes %}<p>{{ m }} — “{{ m.dispute_note }}” <a href="{% url 'events:match_score' m.pk %}">Review</a></p>{% endfor %}
+  </div>
+{% endif %}
+
+<div class="section-head"><h2>{% if event.is_league %}Weeks{% else %}Sessions{% endif %}</h2>
+  <div class="btn-row">
+    {% if meetings %}<form method="post" action="{% url 'events:org_meeting_new' event.slug %}" class="inline">{% csrf_token %}<button class="btn small light" name="copy" value="1">Copy last {% if event.is_league %}week{% else %}session{% endif %}</button></form>{% endif %}
+    <a class="btn small" href="{% url 'events:org_meeting_new' event.slug %}">+ New</a>
+  </div>
+</div>
+{% for row in meetings %}
+  <a class="card" style="display:block;text-decoration:none;color:inherit" href="{% url 'events:org_meeting' event.slug row.m.number %}">
+    <div class="event-row">
+      <div><strong>{{ row.m.title }}</strong> <span class="muted">{{ row.m.date|date:"D, M j" }} · {{ row.m.start_time|t12 }}–{{ row.m.end_time|t12 }} · {{ row.m.courts }} courts</span></div>
+      <div class="chips">
+        {% if row.m.status == 'draft' %}<span class="chip warn">Draft</span>{% elif row.m.status == 'published' %}<span class="chip ok">Published</span>{% else %}<span class="chip">Completed</span>{% endif %}
+        <span class="chip">{{ row.done }}/{{ row.total }} played</span>
+        {% if row.unplaced %}<span class="chip bad">{{ row.unplaced }} unscheduled</span>{% endif %}
+      </div>
+    </div>
+  </a>
+{% empty %}
+  <div class="card flat empty-state">No {% if event.is_league %}weeks{% else %}sessions{% endif %} yet. <a href="{% url 'events:org_meeting_new' event.slug %}">Create the first one</a>.</div>
+{% endfor %}
+
+<div class="section-head"><h2>Divisions</h2><a class="btn small" href="{% url 'events:org_division_new' event.slug %}">+ Division</a></div>
+{% for row in divisions %}
+  <div class="card">
+    <div class="event-row">
+      <div>
+        <strong>{{ row.d.name }}</strong>
+        <div class="chips"><span class="chip">{% if row.d.is_scramble %}Scramble{% else %}Fixed doubles{% endif %}</span>
+          <span class="chip">{{ row.taken }}/{{ row.d.capacity }} {{ row.d.unit }}s</span>
+          {% if row.d.playoff_size %}<span class="chip">Top {{ row.d.playoff_size }} playoff</span>{% endif %}
+          {% if row.d.champion %}<span class="chip ok">Champion: {{ row.d.champion.name }}</span>{% endif %}</div>
+      </div>
+      <div class="btn-row">
+        <a class="btn small light" href="{% url 'events:org_division_edit' event.slug row.d.pk %}">Edit</a>
+        <a class="btn small light" href="{% url 'events:org_playoffs' event.slug row.d.pk %}">Standings &amp; {% if row.d.playoff_size %}playoffs{% else %}finish{% endif %}</a>
+      </div>
+    </div>
+    <div class="copyfield" style="margin-top:8px"><input id="inv{{ row.d.pk }}" readonly value="{{ row.invite }}" aria-label="Division invitation link"><button class="btn small light" type="button" data-copy="inv{{ row.d.pk }}">Copy invite</button></div>
+  </div>
+{% empty %}
+  <div class="card flat empty-state">Add a division to open registration.</div>
+{% endfor %}
+
+<h2>Share</h2>
+<div class="card share">
+  <img src="{% url 'events:qr' event.slug %}" alt="QR code for the invitation">
+  <div>
+    <p class="mt0">Join code <span class="code">{{ event.join_code }}</span></p>
+    <div class="copyfield"><input id="invite-link" readonly value="{{ invite_url }}" aria-label="Invitation link"><button class="btn small" type="button" data-copy="invite-link" data-share>Share</button></div>
+    <p class="muted">Private events are visible only to staff, registered players and people who open this link or code.</p>
+  </div>
+</div>
+{% endblock %}

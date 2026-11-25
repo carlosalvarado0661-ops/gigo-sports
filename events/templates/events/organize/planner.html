@@ -1,0 +1,188 @@
+{% extends "events/base.html" %}
+{% load pb %}
+{% block title %}{{ meeting.title }} planner · {{ event.name }}{% endblock %}
+{% block content %}
+{% include "events/organize/_nav.html" %}
+<nav class="steps" aria-label="Meetings">
+  {% for m in meetings %}<a href="{% url 'events:org_meeting' event.slug m.number %}" class="{% if m == meeting %}on{% endif %}">{{ m.title }}</a>{% endfor %}
+  <a href="{% url 'events:org_meeting_new' event.slug %}">+</a>
+</nav>
+<div class="section-head" style="margin-top:4px">
+  <h1 class="mt0">{{ meeting.title }} planner</h1>
+  <div class="chips">
+    {% if meeting.status == 'draft' %}<span class="chip warn">Draft — players can't see it</span>{% elif meeting.status == 'published' %}<span class="chip ok">Published</span>{% else %}<span class="chip">Completed</span>{% endif %}
+    {% if done_count %}<span class="chip">{{ done_count }} result{{ done_count|pluralize }} recorded (kept when regenerating)</span>{% endif %}
+  </div>
+</div>
+
+<form method="post" id="planner-form" class="planner" data-analyze="{% url 'events:org_meeting_analyze' event.slug meeting.number %}">
+  {% csrf_token %}
+  <div>
+    <fieldset>
+      <legend>When and where</legend>
+      <span class="chip scope">Applies to {{ meeting.title }} only</span>
+      {{ mform.non_field_errors }}
+      <div class="form-grid three" style="margin-top:10px">
+        {% for f in mform %}<p>{{ f.label_tag }}{{ f }}{% if f.help_text %}<span class="helptext">{{ f.help_text }}</span>{% endif %}{{ f.errors }}</p>{% endfor %}
+      </div>
+    </fieldset>
+
+    {% for row in plan_rows %}
+      <fieldset id="plan{{ row.plan.pk }}">
+        <legend>{{ row.plan.division.name }} · {% if row.plan.division.is_scramble %}Scramble{% else %}Fixed doubles{% endif %}</legend>
+        <span class="chip scope">Targets and rules apply to {{ meeting.title }} only</span>
+        {{ row.form.non_field_errors }}
+        <div class="form-grid two" style="margin-top:10px">
+          <p style="grid-column:1/-1">{{ row.form.rule.label_tag }}{{ row.form.rule }}{{ row.form.rule.errors }}</p>
+          <p>{{ row.form.matches_per_entry.label_tag }}{{ row.form.matches_per_entry }}<span class="helptext">e.g. “everyone plays twice”</span>{{ row.form.matches_per_entry.errors }}</p>
+          <p>{{ row.form.total_matches.label_tag }}{{ row.form.total_matches }}<span class="helptext">Optional — enter either or both</span>{{ row.form.total_matches.errors }}</p>
+          <p id="choice-row-{{ row.plan.pk }}" class="{% if not row.analysis.target.choices and not row.plan.target_choice %}hide{% endif %}" style="grid-column:1/-1">{{ row.form.target_choice.label_tag }}{{ row.form.target_choice }}</p>
+          <p style="grid-column:1/-1">{{ row.form.rematch_policy.label_tag }}{{ row.form.rematch_policy }}
+            <span class="helptext">“Two matches per {{ row.plan.division.unit }}” sets how many; “Every opponent twice” sets who. Avoiding rematches across the league looks at earlier weeks.</span></p>
+        </div>
+        <details>
+          <summary>Roster for this meeting ({{ row.form.absent.field.queryset.count }} active)</summary>
+          <div class="form" style="margin-top:8px">{{ row.form.absent }}</div>
+        </details>
+        {% if not row.plan.division.is_scramble %}
+        <details {% if row.requested %}open{% endif %}>
+          <summary>Requested pairings ({{ row.requested|length }})</summary>
+          {% for rp in row.requested %}
+            <div class="division-line"><span>{{ rp.entry_a.name }} vs {{ rp.entry_b.name }}</span>
+              <button class="btn small light" type="submit" form="rm-rp{{ rp.pk }}">Remove</button></div>
+          {% endfor %}
+          <div class="form-grid three" style="margin-top:8px;align-items:end">
+            <p>{{ row.pair_form.entry_a.label_tag }}{{ row.pair_form.entry_a }}</p>
+            <p>{{ row.pair_form.entry_b.label_tag }}{{ row.pair_form.entry_b }}</p>
+            <p><button class="btn small light" type="submit" formaction="{% url 'events:org_pairing_add' event.slug meeting.number row.plan.pk %}">Add pairing</button></p>
+          </div>
+        </details>
+        {% endif %}
+        <div class="analysis card flat callout" id="analysis-{{ row.plan.pk }}" aria-live="polite" style="margin-top:10px">
+          {% with t=row.analysis.target %}
+            <div class="status {{ t.status }}">{% if t.status == 'ok' %}✓ Ready{% elif t.status == 'needs_choice' %}⚠ Needs your decision{% elif t.status == 'conflict' %}✕ Targets conflict{% else %}✕ Not schedulable yet{% endif %}</div>
+            <div class="equation">{{ t.summary }}</div>
+            {% if t.distribution_text %}<p>{{ t.distribution_text }}.</p>{% endif %}
+            {% for m in t.messages %}<p class="warn">{{ m }}</p>{% endfor %}
+            {% for m in row.analysis.notes %}<p class="warn">{{ m }}</p>{% endfor %}
+            {% if t.choices %}<p><strong>Your decision:</strong></p>{% for c in t.choices %}<div class="suggestion"><strong>{{ c.label }}</strong> — {{ c.distribution_text }}</div>{% endfor %}<p class="muted">Choose under “When numbers do not fit”.</p>{% endif %}
+            {% if row.analysis.rotation %}{% for s in row.analysis.rotation.suggestions %}<div class="suggestion">{{ s.text }}</div>{% endfor %}{% endif %}
+          {% endwith %}
+        </div>
+      </fieldset>
+    {% empty %}
+      <div class="card warn">Add a division before planning matches.</div>
+    {% endfor %}
+  </div>
+
+  <aside class="sticky">
+    <div class="card analysis">
+      <h3 class="mt0">Courts &amp; time</h3>
+      <div id="capacity-box" aria-live="polite">
+        {% with c=analysis.capacity %}
+          <div class="status {% if c.fits %}ok{% else %}bad{% endif %}">{% if c.fits %}Fits{% else %}Does not fit{% endif %}</div>
+          <div class="equation">{{ analysis.total }} match{{ analysis.total|pluralize:"es" }} requested · {{ c.courts }} court{{ c.courts|pluralize }} × {{ c.slots }} slot{{ c.slots|pluralize }} = {{ c.capacity }} match capacity</div>
+          {% for m in c.issues %}<p class="bad">{{ m }}</p>{% endfor %}
+          {% for s in c.suggestions %}<div class="suggestion">{{ s.text }}</div>{% endfor %}
+        {% endwith %}
+      </div>
+      <div class="btn-row" style="margin-top:12px">
+        <button class="btn light" type="submit" name="then" value="save">Save settings</button>
+        <button class="btn join" type="submit" name="then" value="generate" data-busy="Generating…">Save &amp; generate draft</button>
+      </div>
+      {% if match_count and meeting.status != 'draft' %}<p class="muted" style="font-size:.85rem">Regenerating replaces unplayed matches in {{ meeting.title }} only. Recorded results and other weeks are never changed.</p>{% endif %}
+    </div>
+  </aside>
+</form>
+{% for row in plan_rows %}{% for rp in row.requested %}
+  <form id="rm-rp{{ rp.pk }}" method="post" action="{% url 'events:org_pairing_remove' event.slug meeting.number rp.pk %}" class="hide">{% csrf_token %}</form>
+{% endfor %}{% endfor %}
+
+<section id="draft">
+  <div class="section-head"><h2>Draft schedule</h2>
+    <div class="btn-row">
+      {% for row in plan_rows %}<a class="btn small light" href="{% url 'events:org_match_add' event.slug meeting.number %}?division={{ row.plan.division.pk }}">+ {{ row.plan.division.name }} match</a>{% endfor %}
+    </div>
+  </div>
+
+  {% if report.problems %}
+    <div class="card bad">
+      <h3 class="mt0">Generation report: needs attention</h3>
+      {% for p in report.problems %}<p>{{ p }}</p>{% endfor %}
+      {% for s in report.suggestions %}<div class="suggestion">{{ s.text }}</div>{% endfor %}
+    </div>
+  {% endif %}
+  {% if report.divisions %}
+    <div class="grid two">
+    {% for d in report.divisions %}
+      <div class="card">
+        <h3 class="mt0">{{ d.division }}: requested vs scheduled</h3>
+        <p class="equation">{{ d.scheduled_total }} of {{ d.requested_total }} matches scheduled{% if d.unplaced %} · <span class="bad">{{ d.unplaced }} unscheduled</span>{% endif %}</p>
+        {% for n in d.notes %}<p class="warn">{{ n }}</p>{% endfor %}
+        <div class="table-wrap"><table class="data">
+          <thead><tr><th>{{ d.unit|capfirst }}</th><th class="num">Requested</th><th class="num">Scheduled</th></tr></thead>
+          <tbody>{% for e in d.entries %}<tr><td>{{ e.name }}</td><td class="num">{{ e.requested }}</td><td class="num">{% if e.scheduled != e.requested %}<strong class="bad">{{ e.scheduled }}</strong>{% else %}{{ e.scheduled }}{% endif %}</td></tr>{% endfor %}</tbody>
+        </table></div>
+      </div>
+    {% endfor %}
+    </div>
+  {% endif %}
+
+  {% if conflicts %}
+    <div class="card {% if hard_conflicts %}bad{% else %}warn{% endif %}">
+      <h3 class="mt0">Schedule check</h3>
+      {% for c in conflicts %}<p>{% if c.hard %}✕{% else %}⚠{% endif %} {{ c.time }} {{ c.detail }}: {{ c.matches|join:" / " }}</p>{% endfor %}
+    </div>
+  {% endif %}
+
+  {% if grid.unplaced %}
+    <h3>Unscheduled matches — not dropped, need a time</h3>
+    <div class="grid two">
+    {% for m in grid.unplaced %}
+      <div>{% match_card m %}<a class="btn small light" href="{% url 'events:org_match_edit' event.slug m.pk %}">Place / edit</a></div>
+    {% endfor %}
+    </div>
+  {% endif %}
+
+  {% if match_count %}
+  <div class="court-grid card" style="padding:6px">
+    <table>
+      <thead><tr><th>Time</th>{% for c in grid.courts %}<th>Court {{ c }}</th>{% endfor %}<th>Bye</th></tr></thead>
+      <tbody>
+      {% for row in grid.rows %}
+        <tr class="{% if not row.in_window %}outside{% endif %}">
+          <td class="time">{{ row.time|t12 }}{% if not row.in_window %}<br><small>outside window</small>{% endif %}</td>
+          {% for m in row.by_court %}
+            <td>{% if m %}{% match_card m show_meta=False %}{% if not m.is_done %}<a class="btn small light" style="margin-top:4px" href="{% url 'events:org_match_edit' event.slug m.pk %}">Edit</a>{% endif %}{% else %}<div class="empty">open</div>{% endif %}</td>
+          {% endfor %}
+          <td class="sitting">{% for e in row.sitting_out %}{{ e.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <div class="card flat empty-state">No matches yet. Set targets above and choose <strong>Save &amp; generate draft</strong>.</div>
+  {% endif %}
+
+  <div class="card">
+    <h3 class="mt0">Publish</h3>
+    {% if meeting.status == 'draft' %}
+      <p>Publishing shows {{ meeting.title }} to players. Other weeks are unaffected.</p>
+      <form method="post" action="{% url 'events:org_meeting_publish' event.slug meeting.number %}" class="inline">{% csrf_token %}
+        <button class="btn join" {% if hard_conflicts or not match_count %}disabled{% endif %}>Publish {{ meeting.title }}</button></form>
+      {% if hard_conflicts %}<p class="bad">Fix the problems above before publishing.</p>{% endif %}
+    {% else %}
+      <form method="post" action="{% url 'events:org_meeting_publish' event.slug meeting.number %}" class="btn-row">{% csrf_token %}
+        <button class="btn light" name="action" value="unpublish">Unpublish</button>
+        {% if meeting.status == 'published' %}<button class="btn light" name="action" value="complete">Mark completed</button>{% endif %}
+        <a class="btn light" href="{% url 'events:schedule_meeting' event.slug meeting.number %}">View as players see it</a>
+      </form>
+    {% endif %}
+    {% if not done_count %}
+      <form method="post" action="{% url 'events:org_meeting_delete' event.slug meeting.number %}" style="margin-top:10px">{% csrf_token %}
+        <button class="btn danger small" data-confirm="Delete {{ meeting.title }} and its draft matches?">Delete {{ meeting.title }}</button></form>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

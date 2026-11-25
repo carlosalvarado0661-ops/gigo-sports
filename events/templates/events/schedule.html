@@ -1,0 +1,40 @@
+{% extends "events/base.html" %}
+{% load pb %}
+{% block title %}Schedule · {{ event.name }}{% endblock %}
+{% block body_attrs %}{% if event.status == 'live' %}data-autorefresh{% endif %}{% endblock %}
+{% block content %}
+<p class="kicker"><a href="{{ event.get_absolute_url }}">{{ event.name }}</a></p>
+<h1>Schedule</h1>
+{% if meetings %}
+  <nav class="steps" aria-label="Meetings">
+    {% for m in meetings %}<a href="{% url 'events:schedule_meeting' event.slug m.number %}" class="{% if m == meeting %}on{% endif %}">{{ m.title }}{% if not m.is_published %} (draft){% endif %}</a>{% endfor %}
+  </nav>
+{% endif %}
+
+{% if meeting %}
+  <p><strong>{{ meeting.date|date:"l, F j" }}</strong> · {{ meeting.start_time|t12 }}–{{ meeting.end_time|t12 }} · {{ meeting.courts }} court{{ meeting.courts|pluralize }}</p>
+  {% if not meeting.is_published %}<div class="card warn">Draft — only staff can see this schedule.</div>{% endif %}
+  {% if byes %}<div class="card callout">You have a bye at {% for t in byes %}{{ t|t12 }}{% if not forloop.last %}, {% endif %}{% endfor %}.</div>{% endif %}
+  {% for row in grid.rows %}
+    {% if row.matches %}
+      <div class="section-head" style="margin-top:16px"><h3 class="mt0">{{ row.time|t12 }}</h3>{% if row.sitting_out %}<span class="sitting">Bye: {% for e in row.sitting_out %}{{ e.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% endif %}</div>
+      <div class="grid two">
+        {% for m in row.matches %}{% match_card m show_score_link=scorable|contains:m.pk %}{% endfor %}
+      </div>
+    {% endif %}
+  {% empty %}
+    <p class="muted">No matches yet.</p>
+  {% endfor %}
+  {% if grid.unplaced and can_manage %}
+    <h2>Unscheduled</h2>
+    {% for m in grid.unplaced %}{% match_card m %}{% endfor %}
+  {% endif %}
+{% else %}
+  <div class="card empty-state">The schedule is not published yet.</div>
+{% endif %}
+
+{% if playoff_matches %}
+  <h2>Playoffs</h2>
+  <p><a href="{% url 'events:standings' event.slug %}">See the bracket on the standings page</a></p>
+{% endif %}
+{% endblock %}

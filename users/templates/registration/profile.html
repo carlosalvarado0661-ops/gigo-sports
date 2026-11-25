@@ -1,0 +1,14 @@
+{% extends "events/base.html" %}
+{% block title %}Your profile{% endblock %}
+{% block content %}
+<div class="card auth-card">
+  <h1>Your player profile</h1>
+  <p class="muted">Signed in as {{ user.email }}</p>
+  <form method="post" class="form">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit" class="btn block">Save</button>
+  </form>
+</div>
+{% endblock %}

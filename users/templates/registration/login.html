@@ -1,0 +1,17 @@
+{% extends "events/base.html" %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<div class="card auth-card">
+  <h1>Log in</h1>
+  <p class="muted">Use the email and password from your player account.</p>
+  <form action="{% url 'users:login' %}" method="post" class="form">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {{ form.as_p }}
+    {# Return to where the player came from (e.g. a registration), otherwise the app home. #}
+    <input type="hidden" name="next" value="{{ next|default:'' }}">
+    <button type="submit" class="btn block join">Log in</button>
+  </form>
+  <p style="margin-top:14px">New here? <a href="{% url 'users:register' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Create a player account</a></p>
+</div>
+{% endblock %}

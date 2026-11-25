@@ -1,0 +1,43 @@
+{% extends "events/base.html" %}
+{% load pb %}
+{% block title %}My schedule · {{ event.name }}{% endblock %}
+{% block content %}
+<p class="kicker"><a href="{{ event.get_absolute_url }}">{{ event.name }}</a></p>
+<h1>My schedule</h1>
+<div class="chips">{% for e in info.entries %}<span class="chip ok">{{ e.division.name }} · {{ e.name }}</span>{% endfor %}</div>
+
+{% if info.match %}
+  <div class="next-match" style="margin:12px 0">
+    <div class="label">Next up</div>
+    <div class="big">{{ info.match.start_time|t12|default:"Time TBD" }} {% if info.match.court %}<span class="court">Court {{ info.match.court }}</span>{% endif %}</div>
+    <div>{% if info.match.meeting %}{{ info.match.meeting.date|date:"l, M j" }} · {{ info.match.meeting.title }}{% endif %}</div>
+    {% if info.partner %}<div>Partner: <strong>{{ info.partner|join:" & " }}</strong></div>{% endif %}
+    <div>Opponents: <strong>{{ info.opponents|join:" & "|default:"TBD" }}</strong></div>
+    {% if info.match.was_rescheduled %}<div class="chip warn" style="margin-top:6px">Rescheduled: {{ info.match.reschedule_note }}</div>{% endif %}
+  </div>
+{% else %}
+  <div class="card callout" style="margin-top:12px">{{ info.message }}</div>
+{% endif %}
+
+{% for meeting, times in byes %}
+  {% if times %}<div class="card flat"><strong>Byes in {{ meeting.title }}:</strong> you sit out at {% for t in times %}{{ t|t12 }}{% if not forloop.last %}, {% endif %}{% endfor %}.</div>{% endif %}
+{% endfor %}
+{% if hidden_count %}<p class="muted">{{ hidden_count }} more match{{ hidden_count|pluralize:"es" }} are in a schedule the director has not published yet.</p>{% endif %}
+
+<h2>All my matches</h2>
+{% for m in matches %}
+  {% ifchanged m.meeting %}<p class="kicker" style="margin-top:14px">{% if m.meeting %}{{ m.meeting.title }} · {{ m.meeting.date|date:"D, M j" }}{% else %}Playoffs{% endif %}</p>{% endifchanged %}
+  {% match_card m show_score_link=event.player_scoring %}
+{% empty %}
+  <p class="muted">No published matches yet.</p>
+{% endfor %}
+
+<h2>Invite a friend</h2>
+<div class="card share">
+  <img src="{% url 'events:qr' event.slug %}" alt="QR code for the invitation link">
+  <div>
+    <p class="mt0">Join code <span class="code">{{ event.join_code }}</span></p>
+    <div class="copyfield"><input id="invite-link" type="text" readonly value="{{ invite_url }}" aria-label="Invitation link"><button class="btn small" type="button" data-copy="invite-link" data-share>Share</button></div>
+  </div>
+</div>
+{% endblock %}

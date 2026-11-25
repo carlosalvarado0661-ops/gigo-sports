@@ -1,0 +1,15 @@
+{% extends "events/base.html" %}
+{% block title %}Division · {{ event.name }}{% endblock %}
+{% block content %}
+{% include "events/organize/_nav.html" %}
+<h1>{% if division %}Edit {{ division.name }}{% else %}Add a division{% endif %}</h1>
+<form method="post" class="form card">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="form-grid two">
+    {% for f in form %}<p>{{ f.label_tag }}{{ f }}{% if f.help_text %}<span class="helptext">{{ f.help_text }}</span>{% endif %}{{ f.errors }}</p>{% endfor %}
+  </div>
+  <p class="muted">Fixed doubles: partners stay together and the team earns the result. Scramble: players register alone, rotate partners, and earn individual standings.</p>
+  <button class="btn" type="submit">Save division</button>
+</form>
+{% endblock %}

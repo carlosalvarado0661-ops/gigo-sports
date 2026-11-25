@@ -1,0 +1,26 @@
+{% extends "events/base.html" %}
+{% load pb %}
+{% block title %}Substitute · {{ entry.name }}{% endblock %}
+{% block content %}
+{% include "events/organize/_nav.html" %}
+<h1>Substitution for {{ entry.name }}</h1>
+<form method="post" class="form card">
+  {% csrf_token %}
+  {% if entry.division.is_scramble %}<input type="hidden" name="slot" value="player1">
+  {% else %}<p>{{ form.slot.label_tag }}{{ form.slot }}{{ form.slot.errors }}</p>{% endif %}
+  <p>{{ form.substitute.label_tag }}{{ form.substitute }}{{ form.substitute.errors }}</p>
+  {% if preview %}
+    <input type="hidden" name="confirm" value="1">
+    <div class="card callout flat">
+      <h3 class="mt0">Preview</h3>
+      <p><strong>{{ preview.old_name }}</strong> → <strong>{{ preview.new_name }}</strong></p>
+      <p>{{ preview.future|length }} future match{{ preview.future|length|pluralize:"es" }} will use the new lineup. {{ preview.completed|length }} completed match{{ preview.completed|length|pluralize:"es" }} keep{{ preview.completed|length|pluralize:"s," }} the original players.</p>
+      {% for m in preview.future %}{% match_card m %}{% endfor %}
+    </div>
+    <button class="btn" type="submit">Apply substitution</button>
+  {% else %}
+    <button class="btn" type="submit">Preview affected matches</button>
+  {% endif %}
+  <a class="btn ghost" href="{% url 'events:org_roster' event.slug %}">Cancel</a>
+</form>
+{% endblock %}

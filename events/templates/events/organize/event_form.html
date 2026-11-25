@@ -1,0 +1,21 @@
+{% extends "events/base.html" %}
+{% block title %}{% if creating %}New event{% else %}Settings · {{ event.name }}{% endif %}{% endblock %}
+{% block content %}
+{% if event %}{% include "events/organize/_nav.html" %}{% endif %}
+<h1>{% if creating %}New event{% else %}Event settings{% endif %}</h1>
+<span class="chip scope">These settings apply to the whole event</span>
+<form method="post" class="form card" style="margin-top:12px">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="form-grid two">
+    {% for f in form %}
+      <p {% if f.name == 'description' %}style="grid-column:1/-1"{% endif %}>
+        {% if f.field.widget.input_type == 'checkbox' %}<label>{{ f }} {{ f.label }}</label>{% else %}{{ f.label_tag }}{{ f }}{% endif %}
+        {% if f.help_text %}<span class="helptext">{{ f.help_text }}</span>{% endif %}{{ f.errors }}
+      </p>
+    {% endfor %}
+  </div>
+  <p class="muted">Registration and event status are independent: close registration and keep the event live so spectators can follow it.</p>
+  <button class="btn" type="submit">{% if creating %}Create event{% else %}Save{% endif %}</button>
+</form>
+{% endblock %}

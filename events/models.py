@@ -1,0 +1,455 @@
+import secrets
+from datetime import datetime, timedelta
+
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+from django.urls import reverse
+from django.utils.text import slugify
+
+from users.models import display_name_for
+
+User = settings.AUTH_USER_MODEL
+
+CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'  # no 0/O/1/I confusion
+
+
+def new_join_code(length=6):
+    return ''.join(secrets.choice(CODE_ALPHABET) for _ in range(length))
+
+
+class Event(models.Model):
+    KIND_LEAGUE, KIND_TOURNAMENT = 'league', 'tournament'
+    KIND_CHOICES = [(KIND_LEAGUE, 'League (multiweek)'), (KIND_TOURNAMENT, 'Tournament')]
+    VIS_PUBLIC, VIS_PRIVATE = 'public', 'private'
+    VISIBILITY_CHOICES = [(VIS_PUBLIC, 'Public — listed for everyone'),
+                          (VIS_PRIVATE, 'Private — invitation, roster and staff only')]
+    STATUS_DRAFT, STATUS_UPCOMING, STATUS_LIVE, STATUS_COMPLETED = 'draft', 'upcoming', 'live', 'completed'
+    STATUS_CHOICES = [(STATUS_DRAFT, 'Draft (hidden)'), (STATUS_UPCOMING, 'Upcoming'),
+                      (STATUS_LIVE, 'Live / in progress'), (STATUS_COMPLETED, 'Completed')]
+    REG_OPEN, REG_CLOSED = 'open', 'closed'
+    REG_CHOICES = [(REG_OPEN, 'Open'), (REG_CLOSED, 'Closed')]
+    BASIS_CHOICES = [('wins', 'Wins / losses'), ('points', 'Total points scored')]
+
+    name = models.CharField(max_length=120)
+    slug = models.SlugField(max_length=140, unique=True)
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES, default=KIND_LEAGUE)
+    venue = models.CharField(max_length=120)
+    address = models.CharField(max_length=200, blank=True)
+    description = models.TextField(blank=True)
+    start_date = models.DateField()
+    end_date = models.DateField(null=True, blank=True)
+    visibility = models.CharField(max_length=10, choices=VISIBILITY_CHOICES, default=VIS_PUBLIC)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_UPCOMING)
+    registration_status = models.CharField(max_length=8, choices=REG_CHOICES, default=REG_OPEN)
+    join_code = models.CharField(max_length=8, unique=True, default=new_join_code)
+    director = models.ForeignKey(User, on_delete=models.PROTECT, related_name='directed_events')
+    player_scoring = models.BooleanField(
+        default=False, help_text='Let players submit scores for their own matches.')
+    ranking_basis = models.CharField(max_length=10, choices=BASIS_CHOICES, default='wins')
+    forfeit_points = models.PositiveSmallIntegerField(
+        default=11, help_text='Points credited to the winner of a forfeit (loser gets 0).')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['start_date', 'name']
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            base = slugify(self.name)[:120] or 'event'
+            slug, n = base, 2
+            while Event.objects.filter(slug=slug).exclude(pk=self.pk).exists():
+                slug, n = f'{base}-{n}', n + 1
+            self.slug = slug
+        super().save(*args, **kwargs)
+
+    def get_absolute_url(self):
+        return reverse('events:detail', args=[self.slug])
+
+    @property
+    def is_registration_open(self):
+        return self.registration_status == self.REG_OPEN and self.status in (self.STATUS_UPCOMING,
+                                                                             self.STATUS_LIVE)
+
+    @property
+    def is_league(self):
+        return self.kind == self.KIND_LEAGUE
+
+    @property
+    def play_started(self):
+        return Match.objects.filter(event=self, status__in=Match.DONE_STATUSES).exists()
+
+
+class EventRole(models.Model):
+    COADMIN, SCOREKEEPER = 'coadmin', 'scorekeeper'
+    ROLE_CHOICES = [(COADMIN, 'Co-admin'), (SCOREKEEPER, 'Scorekeeper')]
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='roles')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='event_roles')
+    role = models.CharField(max_length=12, choices=ROLE_CHOICES)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['event', 'user', 'role'], name='unique_event_role')]
+
+    def __str__(self):
+        return f'{display_name_for(self.user)} — {self.get_role_display()} ({self.event})'
+
+
+class Division(models.Model):
+    LEVEL_CHOICES = [('beginner', 'Beginner'), ('intermediate', 'Intermediate'), ('advanced', 'Advanced')]
+    CATEGORY_CHOICES = [('womens', "Women's Doubles"), ('mens', "Men's Doubles"), ('mixed', 'Mixed Doubles')]
+    FIXED, SCRAMBLE = 'fixed', 'scramble'
+    FORMAT_CHOICES = [(FIXED, 'Fixed doubles — partners stay together'),
+                      (SCRAMBLE, 'Scramble — rotate partners, individual standings')]
+    PLAYOFF_CHOICES = [(0, 'No playoff — leaderboard decides'), (2, 'Top 2 final'),
+                       (4, 'Top 4 bracket'), (8, 'Top 8 bracket')]
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='divisions')
+    level = models.CharField(max_length=20, choices=LEVEL_CHOICES)
+    category = models.CharField(max_length=10, choices=CATEGORY_CHOICES)
+    format = models.CharField(max_length=10, choices=FORMAT_CHOICES, default=FIXED)
+    capacity = models.PositiveSmallIntegerField(
+        help_text='Team spots for fixed doubles, player spots for a scramble.')
+    playoff_size = models.PositiveSmallIntegerField(choices=PLAYOFF_CHOICES, default=0)
+    seeds = models.JSONField(default=list, blank=True)  # entry ids in seed order once published
+    seeds_published = models.BooleanField(default=False)
+    tie_overrides = models.JSONField(default=list, blank=True)  # director-ordered tie groups
+    champion = models.ForeignKey('Entry', null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    finished = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ['event', 'level', 'category']
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def name(self):
+        return f'{self.get_level_display()} {self.get_category_display()}'
+
+    @property
+    def is_scramble(self):
+        return self.format == self.SCRAMBLE
+
+    @property
+    def unit(self):
+        return 'player' if self.is_scramble else 'team'
+
+    @property
+    def per_match(self):
+        return 4 if self.is_scramble else 2
+
+    def active_entries(self):
+        return self.entries.filter(status=Entry.ACTIVE)
+
+    @property
+    def spots_taken(self):
+        return self.active_entries().count()
+
+    @property
+    def spots_remaining(self):
+        return max(0, self.capacity - self.spots_taken)
+
+    @property
+    def spots_label(self):
+        n = self.spots_remaining
+        if n == 0:
+            return 'Full'
+        return f"{n} {self.unit} spot{'s' if n != 1 else ''}"
+
+
+class Entry(models.Model):
+    """One capacity unit: a fixed team, or a single scramble player."""
+    ACTIVE, WITHDRAWN = 'active', 'withdrawn'
+    STATUS_CHOICES = [(ACTIVE, 'Active'), (WITHDRAWN, 'Withdrawn')]
+
+    division = models.ForeignKey(Division, on_delete=models.CASCADE, related_name='entries')
+    player1 = models.ForeignKey(User, on_delete=models.PROTECT, related_name='entries_as_p1')
+    player2 = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT,
+                                related_name='entries_as_p2')
+    player2_name = models.CharField(max_length=80, blank=True, help_text='Partner without an account')
+    team_name = models.CharField(max_length=80, blank=True)
+    spot = models.PositiveSmallIntegerField()
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=ACTIVE)
+    replaces = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL,
+                                 related_name='replaced_by')
+    created_at = models.DateTimeField(auto_now_add=True)
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['division', 'spot']
+        verbose_name_plural = 'entries'
+        constraints = [
+            # The database itself refuses a second active claim on a spot,
+            # so the last spot can never be overbooked.
+            models.UniqueConstraint(fields=['division', 'spot'], condition=Q(status='active'),
+                                    name='one_active_entry_per_spot'),
+            models.UniqueConstraint(fields=['division', 'player1'], condition=Q(status='active'),
+                                    name='one_active_entry_per_player'),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def partner_display(self):
+        if self.player2_id:
+            return display_name_for(self.player2)
+        return self.player2_name
+
+    @property
+    def name(self):
+        if self.team_name:
+            return self.team_name
+        if self.division.is_scramble:
+            return display_name_for(self.player1)
+        p2 = self.partner_display or 'TBD'
+        return f'{display_name_for(self.player1)} & {p2}'
+
+    @property
+    def is_active(self):
+        return self.status == self.ACTIVE
+
+    def people(self):
+        """(user_or_None, name) for each person in this entry."""
+        out = [(self.player1, display_name_for(self.player1))]
+        if not self.division.is_scramble:
+            out.append((self.player2, self.partner_display or 'TBD'))
+        return out
+
+    def has_user(self, user):
+        return user.is_authenticated and user.pk in (self.player1_id, self.player2_id)
+
+
+class Meeting(models.Model):
+    """One league week or tournament day, configured independently."""
+    DRAFT, PUBLISHED, COMPLETED = 'draft', 'published', 'completed'
+    STATUS_CHOICES = [(DRAFT, 'Draft — only staff can see it'), (PUBLISHED, 'Published'),
+                      (COMPLETED, 'Completed')]
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='meetings')
+    number = models.PositiveSmallIntegerField()
+    label = models.CharField(max_length=60, blank=True)
+    date = models.DateField()
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    courts = models.PositiveSmallIntegerField(default=4)
+    slot_minutes = models.PositiveSmallIntegerField(
+        default=20, help_text='Length of one match slot, including changeover.')
+    rest_minutes = models.PositiveSmallIntegerField(
+        default=0, help_text='Minimum rest between matches for the same team or player.')
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=DRAFT)
+    report = models.JSONField(default=dict, blank=True)  # last generation report
+    published_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['event', 'number']
+        constraints = [models.UniqueConstraint(fields=['event', 'number'], name='unique_meeting_number')]
+
+    def __str__(self):
+        return f'{self.event} — {self.title}'
+
+    @property
+    def title(self):
+        if self.label:
+            return self.label
+        return f'Week {self.number}' if self.event.is_league else f'Session {self.number}'
+
+    @property
+    def window_minutes(self):
+        start = datetime.combine(self.date, self.start_time)
+        end = datetime.combine(self.date, self.end_time)
+        return max(0, int((end - start).total_seconds() // 60))
+
+    @property
+    def slot_count(self):
+        return self.window_minutes // self.slot_minutes if self.slot_minutes else 0
+
+    def slot_time(self, slot):
+        return (datetime.combine(self.date, self.start_time) + timedelta(minutes=slot * self.slot_minutes)).time()
+
+    def slot_times(self):
+        return [self.slot_time(s) for s in range(self.slot_count)]
+
+    @property
+    def is_published(self):
+        return self.status in (self.PUBLISHED, self.COMPLETED)
+
+
+class MeetingPlan(models.Model):
+    """Per-division targets and rules for one meeting."""
+    RULE_CHOICES = [
+        ('count', 'A number of matches against available opponents'),
+        ('rr1', 'Every opponent once (round robin)'),
+        ('rr2', 'Every opponent twice (double round robin)'),
+        ('rotation', 'Scramble: every player partners every other player once'),
+    ]
+    REMATCH_CHOICES = [
+        ('avoid_meeting', 'Avoid rematches within this meeting'),
+        ('avoid_league', 'Avoid rematches across the whole league (prefer new opponents)'),
+        ('allow', 'Allow rematches'),
+    ]
+    CHOICE_CHOICES = [('', '—'), ('down', 'Round down'), ('up', 'Round up'), ('accept', 'Accept uneven'),
+                      ('use_per', 'Use matches per participant'), ('use_total', 'Use total matches')]
+
+    meeting = models.ForeignKey(Meeting, on_delete=models.CASCADE, related_name='plans')
+    division = models.ForeignKey(Division, on_delete=models.CASCADE, related_name='plans')
+    rule = models.CharField(max_length=10, choices=RULE_CHOICES, default='count')
+    matches_per_entry = models.PositiveSmallIntegerField(null=True, blank=True)
+    total_matches = models.PositiveSmallIntegerField(null=True, blank=True)
+    target_choice = models.CharField(max_length=10, choices=CHOICE_CHOICES, blank=True)
+    rematch_policy = models.CharField(max_length=15, choices=REMATCH_CHOICES, default='avoid_meeting')
+    absent = models.ManyToManyField(Entry, blank=True, related_name='absent_from')
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['meeting', 'division'], name='unique_plan')]
+
+    def __str__(self):
+        return f'{self.meeting.title} — {self.division}'
+
+    def roster(self):
+        absent = set(self.absent.values_list('id', flat=True))
+        return [e for e in self.division.active_entries().select_related('player1', 'player2', 'division')
+                if e.id not in absent]
+
+
+class RequestedPairing(models.Model):
+    plan = models.ForeignKey(MeetingPlan, on_delete=models.CASCADE, related_name='requested')
+    entry_a = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name='+')
+    entry_b = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name='+')
+
+    def __str__(self):
+        return f'{self.entry_a} vs {self.entry_b}'
+
+
+class Match(models.Model):
+    POOL, PLAYOFF = 'pool', 'playoff'
+    STAGE_CHOICES = [(POOL, 'Round robin / league'), (PLAYOFF, 'Playoff')]
+    SCHEDULED, COMPLETED, FORFEIT, CANCELLED = 'scheduled', 'completed', 'forfeit', 'cancelled'
+    STATUS_CHOICES = [(SCHEDULED, 'Scheduled'), (COMPLETED, 'Completed'), (FORFEIT, 'Forfeit'),
+                      (CANCELLED, 'Cancelled')]
+    DONE_STATUSES = (COMPLETED, FORFEIT)
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='matches')
+    division = models.ForeignKey(Division, on_delete=models.CASCADE, related_name='matches')
+    meeting = models.ForeignKey(Meeting, null=True, blank=True, on_delete=models.CASCADE, related_name='matches')
+    stage = models.CharField(max_length=10, choices=STAGE_CHOICES, default=POOL)
+    playoff_round = models.PositiveSmallIntegerField(null=True, blank=True)
+    bracket_position = models.PositiveSmallIntegerField(null=True, blank=True)
+    slot_index = models.PositiveSmallIntegerField(null=True, blank=True)
+    court = models.PositiveSmallIntegerField(null=True, blank=True)
+    start_time = models.TimeField(null=True, blank=True)
+    a1 = models.ForeignKey(Entry, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    a2 = models.ForeignKey(Entry, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    b1 = models.ForeignKey(Entry, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    b2 = models.ForeignKey(Entry, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    score_a = models.PositiveSmallIntegerField(null=True, blank=True)
+    score_b = models.PositiveSmallIntegerField(null=True, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=SCHEDULED)
+    forfeit_winner = models.CharField(max_length=1, blank=True, choices=[('A', 'Side A'), ('B', 'Side B')])
+    was_rescheduled = models.BooleanField(default=False)
+    reschedule_note = models.CharField(max_length=160, blank=True)
+    disputed = models.BooleanField(default=False)
+    dispute_note = models.CharField(max_length=240, blank=True)
+    score_entered_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    score_entered_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['meeting__number', 'slot_index', 'court', 'id']
+        verbose_name_plural = 'matches'
+
+    def __str__(self):
+        return f'{self.side_label("A")} vs {self.side_label("B")}'
+
+    def side_entries(self, side):
+        pair = (self.a1, self.a2) if side == 'A' else (self.b1, self.b2)
+        return [e for e in pair if e is not None]
+
+    def side_entry_ids(self, side):
+        pair = (self.a1_id, self.a2_id) if side == 'A' else (self.b1_id, self.b2_id)
+        return tuple(e for e in pair if e is not None)
+
+    def entry_ids(self):
+        return self.side_entry_ids('A') + self.side_entry_ids('B')
+
+    def side_label(self, side):
+        entries = self.side_entries(side)
+        if not entries:
+            return 'TBD'
+        return ' & '.join(e.name for e in entries)
+
+    def lineup_names(self, side):
+        return [l.name for l in self.lineup.all() if l.side == side]
+
+    @property
+    def label_a(self):
+        return self.side_label('A')
+
+    @property
+    def label_b(self):
+        return self.side_label('B')
+
+    @property
+    def players_a(self):
+        return ' & '.join(self.lineup_names('A'))
+
+    @property
+    def players_b(self):
+        return ' & '.join(self.lineup_names('B'))
+
+    @property
+    def is_done(self):
+        return self.status in self.DONE_STATUSES
+
+    @property
+    def is_placed(self):
+        return self.slot_index is not None and self.court is not None
+
+    @property
+    def winner_side(self):
+        if self.status == self.FORFEIT:
+            return self.forfeit_winner or None
+        if self.status == self.COMPLETED and self.score_a is not None and self.score_b is not None:
+            if self.score_a != self.score_b:
+                return 'A' if self.score_a > self.score_b else 'B'
+        return None
+
+    def has_user(self, user):
+        if not user.is_authenticated:
+            return False
+        return any(l.user_id == user.pk for l in self.lineup.all())
+
+    def user_side(self, user):
+        for l in self.lineup.all():
+            if l.user_id == user.pk:
+                return l.side
+        return None
+
+
+class MatchLineup(models.Model):
+    """Snapshot of who played. Frozen once a match is done so substitutions
+    never rewrite who earned a completed result."""
+    match = models.ForeignKey(Match, on_delete=models.CASCADE, related_name='lineup')
+    side = models.CharField(max_length=1)
+    entry = models.ForeignKey(Entry, on_delete=models.PROTECT, related_name='+')
+    user = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='lineups')
+    name = models.CharField(max_length=80)
+
+    class Meta:
+        ordering = ['side', 'id']
+
+
+class ScoreAudit(models.Model):
+    match = models.ForeignKey(Match, on_delete=models.CASCADE, related_name='audits')
+    user = models.ForeignKey(User, null=True, on_delete=models.SET_NULL, related_name='+')
+    action = models.CharField(max_length=40)
+    old_value = models.CharField(max_length=60, blank=True)
+    new_value = models.CharField(max_length=60, blank=True)
+    note = models.CharField(max_length=240, blank=True)
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-at']

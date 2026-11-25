@@ -1,0 +1,74 @@
+{% extends "events/base.html" %}
+{% load pb %}
+{% block title %}{{ division.name }} · standings &amp; playoffs{% endblock %}
+{% block content %}
+{% include "events/organize/_nav.html" %}
+<h1>{{ division.name }}</h1>
+<p class="muted">Official ranking basis: <strong>{{ event.get_ranking_basis_display }}</strong> (whole event). {% if division.playoff_size %}Top {{ division.playoff_size }} advance to a single-elimination playoff.{% else %}No playoff: the leaderboard decides the winner.{% endif %}</p>
+
+{% if division.champion %}<div class="champion">🏆 Champion: {{ division.champion.name }}</div>{% endif %}
+{% if not state.pool_finished %}<div class="card warn">Some round-robin matches are still unplayed. Seeding and finishing unlock when every match is played, forfeited or cancelled.</div>{% endif %}
+
+<div class="table-wrap card" style="padding:0">
+  <table class="data">
+    <thead><tr><th>#</th><th>{{ division.unit|capfirst }}</th><th class="num">MP</th><th class="num">W</th><th class="num">L</th><th class="num">PF</th><th class="num">PA</th><th class="num">+/−</th><th>Tie-break</th></tr></thead>
+    <tbody>
+      {% for r in state.rows %}
+        <tr class="{% if division.playoff_size and forloop.counter == division.playoff_size %}cut{% endif %}">
+          <td>{{ r.rank }}</td><td>{{ r.entry.name }}</td><td class="num">{{ r.played }}</td><td class="num">{{ r.wins }}</td><td class="num">{{ r.losses }}</td>
+          <td class="num">{{ r.points_for }}</td><td class="num">{{ r.points_against }}</td><td class="num">{{ r.diff|signed }}</td>
+          <td>{% if r.unresolved %}<span class="chip warn">Unresolved tie</span>{% else %}<small class="muted">{{ r.tiebreak_note }}</small>{% endif %}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if tie_groups %}
+  <h2>Ties the rules could not break</h2>
+  {% if state.qualification_tie %}<div class="card bad">This tie decides who qualifies: {{ state.qualification_tie|join:", " }}. Resolve it before publishing seeds.</div>{% endif %}
+  {% if state.top_tie %}<div class="card bad">First place is tied: {{ state.top_tie|join:", " }}.</div>{% endif %}
+  {% for g in tie_groups %}
+    <form method="post" class="card">
+      {% csrf_token %}<input type="hidden" name="action" value="resolve">
+      <p class="mt0">Tied at rank {{ g.rank }}. Put them in order (top = higher):</p>
+      <input type="hidden" name="order" id="order{{ forloop.counter }}">
+      <ol data-orderable="order{{ forloop.counter }}" style="padding-left:20px">
+        {% for e in g.entries %}<li data-id="{{ e.pk }}" style="margin-bottom:6px">{{ e.name }} <button class="btn small light" data-move="up" type="button" aria-label="Move up">↑</button> <button class="btn small light" data-move="down" type="button" aria-label="Move down">↓</button></li>{% endfor %}
+      </ol>
+      <noscript><p>Type entry ids in order, comma separated: {% for e in g.entries %}{{ e.pk }}={{ e.name }} {% endfor %}</p></noscript>
+      <button class="btn small" type="submit">Save director decision</button>
+    </form>
+  {% endfor %}
+{% endif %}
+{% if division.tie_overrides %}<form method="post" class="inline">{% csrf_token %}<button class="btn small ghost" name="action" value="clear_ties">Clear director tie decisions</button></form>{% endif %}
+
+{% if division.playoff_size %}
+  <h2>Playoff seeds</h2>
+  {% if division.seeds_published %}
+    <div class="bracket">
+      {% regroup bracket by round_label as rounds %}
+      {% for r in rounds %}<div class="round"><p class="kicker">{{ r.grouper }}</p>{% for m in r.list %}{% match_card m show_score_link=True %}{% endfor %}</div>{% endfor %}
+    </div>
+  {% elif state.enough %}
+    <form method="post" class="card">
+      {% csrf_token %}<input type="hidden" name="action" value="publish">
+      <p class="mt0">Review the proposed seeds from the standings. Reorder if needed, then publish to create the bracket.</p>
+      {% if state.seeding_ties %}<p class="warn">Seeding order includes a tie ({% for g in state.seeding_ties %}{{ g|join:", " }}{% endfor %}); check the order below.</p>{% endif %}
+      {% for e in state.proposed %}
+        <p><label>Seed {{ forloop.counter }}
+          <select name="seed">{% for o in state.proposed %}<option value="{{ o.pk }}" {% if o == e %}selected{% endif %}>{{ o.name }}</option>{% endfor %}</select></label></p>
+      {% endfor %}
+      <button class="btn join" type="submit" {% if state.qualification_tie or not state.pool_finished %}disabled{% endif %}>Publish seeds &amp; bracket</button>
+    </form>
+  {% else %}
+    <p class="muted">Not enough teams for a top-{{ division.playoff_size }} playoff.</p>
+  {% endif %}
+{% elif not division.finished %}
+  <form method="post" class="card">
+    {% csrf_token %}<input type="hidden" name="action" value="finish">
+    <p class="mt0">Finish the division with the leaderboard: rank 1 becomes the winner.</p>
+    <button class="btn" type="submit" {% if state.top_tie or not state.pool_finished %}disabled{% endif %}>Finish on leaderboard</button>
+  </form>
+{% endif %}
+{% endblock %}

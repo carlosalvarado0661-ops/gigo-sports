@@ -1,0 +1,41 @@
+{% extends "events/base.html" %}
+{% load pb %}
+{% block title %}Courts · {{ event.name }}{% endblock %}
+{% block body_attrs %}data-autorefresh{% endblock %}
+{% block content %}
+{% if manage %}{% include "events/organize/_nav.html" %}{% else %}<p class="kicker"><a href="{{ event.get_absolute_url }}">{{ event.name }}</a> · Score desk</p>{% endif %}
+<h1>Court view</h1>
+<nav class="steps">{% for m in meetings %}<a class="{% if m == meeting %}on{% endif %}" href="?meeting={{ m.number }}">{{ m.title }}</a>{% endfor %}</nav>
+{% if meeting %}
+  <p><strong>{{ meeting.date|date:"l, M j" }}</strong> · {{ meeting.start_time|t12 }}–{{ meeting.end_time|t12 }}{% if not meeting.is_published %} · <span class="chip warn">Draft</span>{% endif %}</p>
+  <div class="court-grid card" style="padding:6px">
+    <table>
+      <thead><tr><th>Time</th>{% for c in grid.courts %}<th>Court {{ c }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for row in grid.rows %}{% if row.matches %}
+        <tr class="{% if row.slot == current %}current{% endif %}">
+          <td class="time">{{ row.time|t12 }}{% if row.slot == current %}<br><span class="chip live">Now</span>{% endif %}</td>
+          {% for m in row.by_court %}
+            <td>{% if m %}
+              {% match_card m show_meta=False %}
+              {% if not m.is_done %}
+              <form method="post" action="{% url 'events:match_score' m.pk %}" class="btn-row" style="margin-top:4px;flex-wrap:nowrap">
+                {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="action" value="score">
+                <input name="score_a" type="number" min="0" max="99" inputmode="numeric" aria-label="{{ m.label_a }} score" style="width:64px;min-height:36px;padding:4px">
+                <input name="score_b" type="number" min="0" max="99" inputmode="numeric" aria-label="{{ m.label_b }} score" style="width:64px;min-height:36px;padding:4px">
+                <button class="btn small" type="submit">Save</button>
+              </form>
+              {% endif %}
+              <a style="font-size:.8rem" href="{% url 'events:match_score' m.pk %}?next={{ request.get_full_path|urlencode }}">{% if m.is_done %}Correct / forfeit{% else %}More options{% endif %}</a>
+            {% else %}<div class="empty">open</div>{% endif %}</td>
+          {% endfor %}
+        </tr>
+      {% endif %}{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if grid.unplaced %}<p class="bad">{{ grid.unplaced|length }} match{{ grid.unplaced|length|pluralize:"es" }} still need a court and time.</p>{% endif %}
+{% else %}
+  <p class="muted">No meetings yet.</p>
+{% endif %}
+{% endblock %}

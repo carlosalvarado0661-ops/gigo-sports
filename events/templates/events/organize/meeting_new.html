@@ -1,0 +1,22 @@
+{% extends "events/base.html" %}
+{% block title %}New {% if event.is_league %}week{% else %}session{% endif %}{% endblock %}
+{% block content %}
+{% include "events/organize/_nav.html" %}
+<h1>New {% if event.is_league %}week{% else %}session{% endif %}</h1>
+{% if last %}
+  <div class="card callout">
+    <h3 class="mt0">Copy {{ last.title }}</h3>
+    <p>Same times, courts, slot length, targets, rules and attendance, one week later. You can edit everything in the copy; {{ last.title }} is not changed.</p>
+    <form method="post">{% csrf_token %}<button class="btn" name="copy" value="1">Copy {{ last.title }}</button></form>
+  </div>
+  <p class="muted">Or start from scratch:</p>
+{% endif %}
+<form method="post" class="form card">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="form-grid three">
+    {% for f in form %}<p>{{ f.label_tag }}{{ f }}{% if f.help_text %}<span class="helptext">{{ f.help_text }}</span>{% endif %}{{ f.errors }}</p>{% endfor %}
+  </div>
+  <button class="btn" type="submit">Create</button>
+</form>
+{% endblock %}

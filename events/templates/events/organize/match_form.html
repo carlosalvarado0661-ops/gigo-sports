@@ -1,0 +1,22 @@
+{% extends "events/base.html" %}
+{% block title %}{% if adding %}Add match{% else %}Edit match{% endif %}{% endblock %}
+{% block content %}
+{% include "events/organize/_nav.html" %}
+<h1>{% if adding %}Add a {{ division.name }} match{% else %}Edit match{% endif %}</h1>
+<p class="muted">{{ meeting.title }} · {{ meeting.date|date:"D, M j" }}. Changes are checked for court, player and rest conflicts when you save.{% if meeting.is_published %} This meeting is published: moving a match marks it “Rescheduled” for players.{% endif %}</p>
+<form method="post" class="form card">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="form-grid two">
+    {% for f in form %}<p {% if f.name == 'reschedule_note' %}style="grid-column:1/-1"{% endif %}>{{ f.label_tag }}{{ f }}{{ f.errors }}</p>{% endfor %}
+  </div>
+  <div class="btn-row">
+    <button class="btn" type="submit">Save</button>
+    <a class="btn ghost" href="{% url 'events:org_meeting' event.slug meeting.number %}#draft">Cancel</a>
+  </div>
+</form>
+{% if not adding and not match.is_done %}
+  <form method="post" action="{% url 'events:org_match_delete' event.slug match.pk %}">{% csrf_token %}
+    <button class="btn danger small" data-confirm="Remove this match from the schedule?">Remove match</button></form>
+{% endif %}
+{% endblock %}

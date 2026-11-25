@@ -1,0 +1,35 @@
+{% extends "events/base.html" %}
+{% block title %}Organize{% endblock %}
+{% block content %}
+<div class="section-head" style="margin-top:0">
+  <h1 class="mt0">Organizer dashboard</h1>
+  {% if can_create %}<a class="btn" href="{% url 'events:org_event_new' %}">+ New event</a>{% endif %}
+</div>
+{% for r in rows %}
+  <article class="card">
+    <div class="event-row">
+      <div>
+        <h3 class="mt0"><a href="{% if r.manage %}{% url 'events:org_event' r.event.slug %}{% else %}{% url 'events:org_courts' r.event.slug %}{% endif %}">{{ r.event.name }}</a></h3>
+        <div class="meta">{{ r.event.start_date|date:"M j, Y" }} · {{ r.event.get_kind_display }} · {{ r.entries }} entries</div>
+        <div class="chips">
+          {% if r.event.status == 'live' %}<span class="chip live">Live</span>{% else %}<span class="chip">{{ r.event.get_status_display }}</span>{% endif %}
+          <span class="chip">Registration {{ r.event.get_registration_status_display|lower }}</span>
+          {% for role in r.roles %}<span class="chip scope">{{ role|capfirst }}</span>{% endfor %}
+          {% if r.disputes %}<span class="chip bad">{{ r.disputes }} disputed score{{ r.disputes|pluralize }}</span>{% endif %}
+          {% if r.unplaced %}<span class="chip bad">{{ r.unplaced }} unscheduled match{{ r.unplaced|pluralize:"es" }}</span>{% endif %}
+          {% if r.next_draft %}<span class="chip warn">{{ r.next_draft.title }} is a draft</span>{% endif %}
+        </div>
+      </div>
+      <div class="btn-row">
+        {% if r.manage %}<a class="btn small" href="{% url 'events:org_event' r.event.slug %}">Manage</a>{% endif %}
+        <a class="btn small light" href="{% url 'events:org_courts' r.event.slug %}">Courts</a>
+      </div>
+    </div>
+  </article>
+{% empty %}
+  <div class="card empty-state">
+    <p>No events yet.</p>
+    {% if can_create %}<a class="btn join" href="{% url 'events:org_event_new' %}">Create your first event</a>{% endif %}
+  </div>
+{% endfor %}
+{% endblock %}

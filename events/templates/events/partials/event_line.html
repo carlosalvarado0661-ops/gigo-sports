@@ -1,0 +1,13 @@
+<a class="card" href="{{ e.get_absolute_url }}" style="display:block;text-decoration:none;color:inherit">
+  <div class="event-row">
+    <div>
+      <h3 style="margin:0">{{ e.name }}</h3>
+      <div class="meta">{{ e.start_date|date:"M j" }}{% if e.end_date and e.end_date != e.start_date %}–{{ e.end_date|date:"M j" }}{% endif %} · {{ e.venue }} · {{ e.get_kind_display }}</div>
+    </div>
+    <div class="chips">
+      {% if e.status == 'live' %}<span class="chip live">Live</span>{% endif %}
+      {% if e.visibility == 'private' %}<span class="chip">Private</span>{% endif %}
+      {% if e.is_registration_open %}<span class="chip ok">Registration open</span>{% else %}<span class="chip">Registration closed</span>{% endif %}
+    </div>
+  </div>
+</a>

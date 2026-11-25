@@ -1,0 +1,51 @@
+{% extends "events/base.html" %}
+{% load pb %}
+{% block title %}Standings · {{ event.name }}{% endblock %}
+{% block content %}
+<p class="kicker"><a href="{{ event.get_absolute_url }}">{{ event.name }}</a></p>
+<h1>Standings</h1>
+{% if not divisions %}
+  <p class="muted">No divisions yet.</p>
+{% else %}
+  {% if divisions|length > 1 %}
+  <nav class="steps" aria-label="Divisions">
+    {% for d in divisions %}<a href="?division={{ d.pk }}&scope={{ scope }}" class="{% if d == division %}on{% endif %}">{{ d.name }}</a>{% endfor %}
+  </nav>
+  {% endif %}
+  <nav class="steps" aria-label="Scope">
+    <a href="?division={{ division.pk }}&scope=season" class="{% if not meeting %}on{% endif %}">{% if event.is_league %}Season{% else %}Overall{% endif %}</a>
+    {% for m in published %}<a href="?division={{ division.pk }}&scope={{ m.number }}" class="{% if meeting == m %}on{% endif %}">{{ m.title }}</a>{% endfor %}
+  </nav>
+  <p class="muted">Ranked by <strong>{{ basis|lower }}</strong>{% if division.is_scramble %} — individual standings{% endif %}. {% if meeting %}{{ meeting.title }} only.{% else %}All {% if event.is_league %}weeks{% else %}round-robin matches{% endif %}.{% endif %}</p>
+
+  {% if division.champion %}<div class="champion">🏆 Champion: {{ division.champion.name }}</div>{% endif %}
+
+  <div class="table-wrap card" style="padding:0">
+    <table class="data">
+      <thead><tr><th>#</th><th>{% if division.is_scramble %}Player{% else %}Team{% endif %}</th><th class="num">MP</th><th class="num">W</th><th class="num">L</th><th class="num">PF</th><th class="num">PA</th><th class="num">+/−</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+          <tr class="{% if r.entry and not r.entry.is_active %}withdrawn{% endif %}{% if division.playoff_size and forloop.counter == division.playoff_size %} cut{% endif %}">
+            <td>{{ r.rank }}{% if r.unresolved %}<span title="Tied — director decision needed" class="chip warn" style="margin-left:4px">T</span>{% endif %}</td>
+            <td>{{ r.entry.name }}{% if r.entry and not r.entry.is_active %} <small>(withdrawn)</small>{% endif %}{% if r.tiebreak_note %} <small class="muted">· {{ r.tiebreak_note }}</small>{% endif %}</td>
+            <td class="num">{{ r.played }}</td><td class="num">{{ r.wins }}</td><td class="num">{{ r.losses }}</td>
+            <td class="num">{{ r.points_for }}</td><td class="num">{{ r.points_against }}</td><td class="num">{{ r.diff|signed }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="8" class="muted">No entries yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted" style="font-size:.85rem">MP matches played · PF points scored · PA points conceded · +/− point differential. A forfeit win counts as {{ event.forfeit_points }}–0. Tie-breaks are explained in the event rules.</p>
+
+  {% if bracket %}
+    <h2>Playoff bracket</h2>
+    <div class="bracket">
+      {% for name, ms in bracket %}
+        <div class="round"><p class="kicker">{{ name }}</p>{% for m in ms %}{% match_card m show_meta=False %}{% endfor %}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endif %}
+{% endblock %}

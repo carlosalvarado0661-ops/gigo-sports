@@ -1,0 +1,80 @@
+"""Joining a division safely.
+
+Protection against duplicates and overbooking is layered:
+1. SQLite runs every atomic block as BEGIN IMMEDIATE (see settings), so two
+   registrations are serialized and the second sees the first one's row.
+2. Every active entry holds a numbered spot from 1..capacity, and a partial
+   unique constraint forbids two active entries on the same spot or two
+   active entries for the same player — a last line of defence in the DB.
+"""
+from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+
+from ..models import Division, Entry
+
+
+class RegistrationError(Exception):
+    pass
+
+
+class DivisionFull(RegistrationError):
+    pass
+
+
+def find_entry_for(user, division):
+    return (Entry.objects.filter(division=division, status=Entry.ACTIVE)
+            .filter(Q(player1=user) | Q(player2=user)).first())
+
+
+def resolve_partner(text):
+    """Return (user, name) for the partner field: an email of an existing
+    player links their account, anything else is stored as a name."""
+    text = (text or '').strip()
+    if not text:
+        return None, ''
+    if '@' in text:
+        user = get_user_model().objects.filter(email__iexact=text).first()
+        if user:
+            return user, ''
+    return None, text[:80]
+
+
+def register(user, division, partner='', team_name='', by_staff=False):
+    """Register ``user`` in ``division``. Returns (entry, created).
+
+    Re-submitting returns the existing entry instead of creating a second one.
+    """
+    event = division.event
+    if not by_staff and not event.is_registration_open:
+        raise RegistrationError('Registration is closed for this event.')
+
+    try:
+        with transaction.atomic():
+            division = Division.objects.select_for_update().get(pk=division.pk)
+            existing = find_entry_for(user, division)
+            if existing:
+                return existing, False
+
+            partner_user, partner_name = (None, '')
+            if not division.is_scramble:
+                partner_user, partner_name = resolve_partner(partner)
+                if not partner_user and not partner_name:
+                    raise RegistrationError('Fixed doubles needs a partner: enter their name or email.')
+                if partner_user and partner_user.pk == user.pk:
+                    raise RegistrationError('You cannot partner with yourself.')
+                if partner_user and find_entry_for(partner_user, division):
+                    raise RegistrationError('Your partner is already registered in this division.')
+
+            taken = set(division.active_entries().values_list('spot', flat=True))
+            free = next((s for s in range(1, division.capacity + 1) if s not in taken), None)
+            if free is None:
+                raise DivisionFull(f'Sorry — {division.name} is full.')
+            entry = Entry.objects.create(division=division, player1=user, player2=partner_user,
+                                         player2_name=partner_name, team_name=team_name[:80], spot=free)
+            return entry, True
+    except IntegrityError:
+        existing = find_entry_for(user, division)
+        if existing:
+            return existing, False
+        raise DivisionFull(f'Sorry — the last spot in {division.name} was just taken.')

@@ -1,0 +1,198 @@
+# Pickleball Events — local pilot
+
+A Django web app for running pickleball **multiweek leagues** and **tournaments**:
+
+- **Directors:** a weekly planner and an organizer dashboard.
+- **Players:** a phone-first Join flow and a "my next match" view.
+- **Spectators:** live scores and standings.
+
+This folder started as a copy of the Learning Log project. The Learning Log
+features were removed (see *What changed from Learning Log*). Everything runs
+locally on SQLite. Nothing here is deployed or connected to the original site.
+
+## Run it (Windows PowerShell)
+
+Run these from the `PickleballApp` folder. They use the existing virtual
+environment at `.\djangovenv`.
+
+```powershell
+# 1. Install dependencies into the existing virtual environment
+.\djangovenv\Scripts\python.exe -m pip install -r requirements.txt
+
+# 2. (Optional) confirm the database is the local SQLite file inside PickleballApp
+.\djangovenv\Scripts\python.exe manage.py shell -c "from django.conf import settings as s; d=s.DATABASES['default']; print(d['ENGINE'], d['NAME'])"
+
+# 3. Create / update the database tables
+.\djangovenv\Scripts\python.exe manage.py migrate
+
+# 4. Load the fictional demo data (use --reset to wipe and recreate it)
+.\djangovenv\Scripts\python.exe manage.py seed_demo --reset
+
+# 5. Run the tests
+.\djangovenv\Scripts\python.exe manage.py test
+
+# 6. Start the server, then open http://127.0.0.1:8000/
+.\djangovenv\Scripts\python.exe manage.py runserver
+```
+
+**Start from an empty database:** stop the server, delete the file, then migrate:
+`Remove-Item .\db.sqlite3`, then `.\djangovenv\Scripts\python.exe manage.py migrate`.
+
+**Try it on a phone on the same Wi-Fi (optional):**
+
+```powershell
+$env:DJANGO_EXTRA_HOSTS = "192.168.1.50"   # your PC's IP address (see: ipconfig)
+.\djangovenv\Scripts\python.exe manage.py runserver 0.0.0.0:8000
+```
+
+Windows Firewall may ask for permission the first time. Then open
+`http://192.168.1.50:8000/` on the phone, using your PC's address.
+
+## Demo accounts
+
+Every demo account uses the password **`PickleDemo!2026`**. All names and
+addresses are fictional (`@example.com`).
+
+| Role | Email | What to try |
+|---|---|---|
+| Director | `director@example.com` | **Organize** tab: weekly planner, court view, roster, playoffs, staff |
+| Co-admin | `coadmin@example.com` | Same management tools, Riverside league only |
+| Scorekeeper | `scorekeeper@example.com` | Court view and score entry for Riverside only. No planner, no roster |
+| Player (returning) | `player@example.com` | Home → *My events* shows the next match. Join *Saturday Scramble Social* in two taps |
+| Spectator | `spectator@example.com` (or logged out) | View-only: live round, schedules, standings |
+| Players | `p01@example.com` … `p24@example.com` | Rostered players. Scramble players include `p13`–`p19`. `p20` plays in two Fall Classic divisions |
+| Admin fallback | `admin@example.com` | Django Admin at `/admin/`. Not needed for normal use |
+
+### Demo events
+
+| Event | What it shows |
+|---|---|
+| **Riverside Tuesday League** (live, registration closed) | 6 teams on 4 courts, 6–8 PM. Week 1: 2 matches each = 6 matches, all scored. Week 2: copied, then changed to 3 each = 9 matches, published, first round scored. Week 3: draft copy |
+| **Saturday Scramble Social** (open, 1 player spot left) | Log in as `player@example.com`, tap Join → Confirm. That fills 8 players. As director, generate the session: 7 rounds on 2 courts, everyone partners everyone once |
+| **Fall Classic Doubles** (open) | Round robin plus a top-4 playoff. "2 team spots". Two divisions share a player |
+| **Harvest Cup** (completed) | Round robin → reviewed seeds → final → champion |
+| **Members Night Scramble** (private) | Hidden from lists and direct links. Opens only with the join code **`MEMB26`** or its invite link |
+
+## Main pages
+
+| URL | Page |
+|---|---|
+| `/` | Home: Live now · Open for registration (grouped by date) · My events. Has a join-code box |
+| `/events/` | All public events (where you land after logging out) |
+| `/e/<event>/` | Event page: sticky Join bar, current round, divisions, invitation link, QR code, text-message link |
+| `/e/<event>/register/` | The single confirmation screen. Asks for a division or partner only when needed |
+| `/join/<CODE>/` | Invitation link / QR target (`?d=<division id>` preselects a division) |
+| `/organize/` | Organizer dashboard |
+| `/organize/<event>/meetings/<n>/` | Weekly planner: settings, live target analysis, generate, edit, publish |
+| `/organize/<event>/courts/` | Court-by-court event-day view with quick score entry |
+
+## How the weekly planner works
+
+1. **Create a week**, or **copy the last week**. A copy keeps the times, courts,
+   slot length, targets, rules and attendance, dated one week later. Edit
+   anything in the copy; the original week is unchanged.
+2. **Set the week's targets** for each division: matches per team, total
+   matches, or both. The analysis box updates as you type:
+   - "6 teams × 2 each ÷ 2 = 6 matches".
+   - Conflicts are explained, e.g. 5 teams × 2 each needs 5 matches, not 4.
+   - Uneven totals show who would play more, and you choose an option.
+
+   **Who plays whom** is a separate choice from **how many**:
+   - a number of matches against available opponents;
+   - every opponent once or twice;
+   - full partner rotation for scrambles.
+
+   Rematches can be allowed, avoided within the week, or avoided across the
+   whole league. Badges show which settings apply to *this week only*; event
+   settings apply to the whole league.
+3. **Save & generate draft.** The schedule never double-books a court, team or
+   player, including players in two divisions, and it respects rest time.
+   - The report compares requested and scheduled matches for every team or player.
+   - Matches that cannot fit are kept as **Unscheduled**, never dropped.
+   - The report names the constraint and suggests a concrete fix, e.g.
+     "Extend the end time to 9:00 PM", "Use 2 courts", or "Reduce rest to 0 minutes".
+4. **Edit** any match: move its time or court, re-pair it, or add or remove matches.
+   Conflicts are checked on save.
+5. **Publish** one week at a time. Publishing is blocked while there are overlaps
+   or unscheduled matches. Regenerating a week keeps its recorded results and
+   never touches other weeks.
+
+## Project layout
+
+```
+pickleball_site/          settings, root URLs, WSGI/ASGI (renamed from learning_log)
+competition/              plain-Python scheduling & ranking logic (no Django imports)
+  targets.py              matches-per-team ↔ total matches, court/time capacity
+  pairing.py              who plays whom, rematch avoidance, round robin
+  scheduler.py            court/slot packing, overlap & rest checks
+  rotation.py             scramble partner rotation and feasibility
+  standings.py            standings and tie-breaks
+  playoffs.py             seeding and bracket helpers
+  tests.py                unit tests for the above
+events/                   Django app
+  models.py               Event, Division, Entry, EventRole, Meeting, MeetingPlan, Match, MatchLineup, ScoreAudit
+  permissions.py          event-scoped roles, enforced in every view
+  services/               registration, scheduling, scoring, roster changes, playoffs, standings
+  views.py                public / player pages
+  organize_views.py       organizer dashboard
+  management/commands/seed_demo.py
+  tests/                  Django tests for the required scenarios
+users/                    email login, signup, player profile (kept from Learning Log, adapted)
+COMPETITION_RULES.md      provisional tie-breaks, forfeits, disputes, locked settings
+```
+
+The `competition` package works only with plain values (ids, numbers, lists).
+A future mobile API could call the same functions through the `events/services` layer.
+
+## What changed from Learning Log
+
+- **Kept and adapted:** Django auth, sessions, CSRF, and POST-only logout with
+  a CSRF token. The `users` app now logs in by email. Signup collects email,
+  name, level and password, and both login and signup return to `?next=`
+  (for example, a half-finished registration). After login you land on the
+  pickleball home; after logout, on the public events page.
+- **Removed:** the `MainApp` app (Topic/Entry models, forms, views, URLs,
+  templates, admin and migrations), `testcode.py`, the Bootstrap CDN
+  templates, and Learning Log branding.
+- **Renamed:** `learning_log` → `pickleball_site`, updated in `manage.py`,
+  settings, WSGI, ASGI and `start.sh`. `start.sh` is now a local helper only.
+- **Settings:**
+  - The production secret key and the Render host were removed. A local-only
+    key is used, which can be overridden with `DJANGO_SECRET_KEY`.
+  - The copied `db.sqlite3` was deleted and rebuilt from the new migrations.
+    It held only the empty Learning Log schema: no users or entries.
+- **Dependencies:** `requirements.txt` now lists only what the app uses:
+  Django, segno (QR codes), asgiref, sqlparse and tzdata. Older packages
+  (bootstrap4, gunicorn, pillow, beautifulsoup4) may still be installed in the
+  venv but are unused.
+
+## Backlog (not in the pilot)
+
+- **Ladder automation:** the client still needs to define ladder movement rules.
+- **Plain-language event creation**, e.g. "six teams, four courts, two hours,
+  everyone plays twice". It should fill in the same editable planner form
+  rather than bypass it.
+- Email/SMS notifications when a week is published. Today, sharing uses the
+  invitation link, QR code and an `sms:` link.
+- Out of scope for the pilot: payments, wallet, chat, native mobile apps.
+
+## Known limitations
+
+- **Capacity is not measured.** The client mentioned "500 users" without
+  saying whether that means accounts, entrants or simultaneous users. No load
+  test has been run, so no capacity is claimed. SQLite serializes writes,
+  which is fine for a local pilot. A shared deployment should move to
+  PostgreSQL and be load-tested against the clarified target.
+- The scheduler uses fast heuristics with deterministic restarts, not an
+  exact solver. In rare tight cases it can report a match as unscheduled even
+  though a perfect packing exists. It always reports this rather than dropping
+  the match, and the director can place it by hand.
+- Players see their schedule by refreshing. Live pages reload every 60
+  seconds; there are no websockets or push notifications.
+- Partners without an account are stored by name only. They can't log in to
+  see their schedule until they sign up and the director links them by
+  substitution.
+- Gender and level eligibility for divisions are not enforced; players self-select.
+- Playoffs are single game, single elimination, with 2, 4 or 8 teams.
+  Matches are best-of-one.
+- Times use the `America/Chicago` time zone (`TIME_ZONE` in settings).
