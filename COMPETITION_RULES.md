@@ -4,26 +4,39 @@ These are the rules the pilot software applies today. They are **provisional**:
 the client has not confirmed them, and each one is marked where it lives in the
 code so it can be changed in one place.
 
-## Ranking basis (whole event)
+## Standings & tiebreaker rules (whole event)
 
-The director picks one official basis per event (Settings → *Official ranking basis*):
+The organizer sets these in the event form. A **primary method** ranks everyone:
 
-| Basis | Order |
+| Primary method | Order |
 |---|---|
-| **Wins / losses** (default) | 1. most wins → 2. fewest losses → 3. head-to-head wins among the tied teams (fixed doubles only) → 4. point differential → 5. points scored |
-| **Total points scored** | 1. most points scored → 2. most wins → 3. point differential → 4. head-to-head (fixed doubles only) |
+| **Win-loss record** (default) | win percentage, so uneven numbers of matches compare fairly |
+| **Most wins** | most wins, then fewest losses |
+| **Total points scored** | most points scored |
 
-* Head-to-head only counts matches **between the tied teams**. When it goes round
-  in a circle (A beat B, B beat C, C beat A) it separates nobody and the next
-  tie-break is used.
+**Tiebreakers** then apply, in the organizer's order, only to those still level. Default:
+1. point differential (points scored minus points conceded) → 2. head-to-head → 3. total points
+scored. *Fewest points conceded* (and *win-loss record*, when points is the primary method) can
+also be used. None can be used twice, and none can repeat the primary method.
+
+* When a tiebreaker separates some of a group, the rest start again from the first one.
+* Head-to-head is the win percentage in matches **between the tied teams**, and counts only
+  when all of them have played each other. A circle (A beat B, B beat C, C beat A) separates
+  nobody and the next tiebreaker is used.
 * Head-to-head is skipped for scrambles because partners change every match.
+* Only finished matches count. Forfeits use the event's forfeit points; byes, cancelled and
+  unplayed matches do not count.
+* The rules are shown to participants on the event page, when registering, and below the standings.
+* They lock at the first result, for everyone, including in Django Admin.
+* Events that already had results when this was added (December 2026) keep their earlier rules:
+  head-to-head wins first, even if not all tied teams had met, then point differential, then
+  points scored.
 * Anything still tied after the last tie-break is shown as **unresolved** (`T`).
   If that tie decides who qualifies for a playoff (or who wins a division that
   finishes on the leaderboard), the director **must** order the tied entries on
   the division's *Standings & playoffs* page before seeds can be published.
   That order is recorded as a "director decision". It stops counting as soon as a
   tied team's results change, and the director is asked again. Weekly tables do not use it.
-* The ranking basis locks once playoff seeds are published.
 * Code: `competition/standings.py`.
 
 ## Weekly vs season standings
@@ -129,7 +142,8 @@ The director picks one official basis per event (Settings → *Official ranking 
 | Event type (league/tournament) | any match has a result |
 | Division format (fixed/scramble) | the division has any matches |
 | Division capacity | cannot go below the number of registered entries |
-| Playoff size, ranking basis | playoff seeds are published |
+| Playoff size | playoff seeds are published |
+| Ranking method and tiebreakers | any match has a result |
 | Completed matches | cannot be moved, re-paired or deleted (clear the result first) |
 | A playoff winner | cannot change after the next round is played (clear that round first) |
 

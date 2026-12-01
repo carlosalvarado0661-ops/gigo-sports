@@ -22,7 +22,7 @@
 
   <div class="table-wrap card standings" style="padding:0">
     <table class="data">
-      <thead><tr><th scope="col"><span class="sr-only">Rank</span></th><th scope="col">{% if division.is_scramble %}Player{% else %}Team{% endif %}</th><th scope="col" class="num"><abbr title="Matches played">MP</abbr></th><th scope="col" class="num">W</th><th scope="col" class="num">L</th><th scope="col" class="num"><abbr title="Points scored">PF</abbr></th><th scope="col" class="num"><abbr title="Points conceded">PA</abbr></th><th scope="col" class="num"><abbr title="Point differential">+/−</abbr></th></tr></thead>
+      <thead><tr><th scope="col"><abbr title="Rank">#</abbr></th><th scope="col">{% if division.is_scramble %}Player{% else %}Team{% endif %}</th><th scope="col" class="num"><abbr title="Matches played">MP</abbr></th><th scope="col" class="num">W</th><th scope="col" class="num">L</th><th scope="col" class="num"><abbr title="Points for">PF</abbr></th><th scope="col" class="num"><abbr title="Points against">PA</abbr></th><th scope="col" class="num"><abbr title="Point differential">PD</abbr></th></tr></thead>
       <tbody>
         {% for r in rows %}
           <tr class="{% if r.entry and not r.entry.is_active %}withdrawn{% endif %}{% if division.playoff_size and forloop.counter == division.playoff_size %} cut{% endif %}">
@@ -37,7 +37,7 @@
       </tbody>
     </table>
   </div>
-  <p class="muted"><small>Ranked by {{ basis|lower }}. MP matches played, PF points scored, PA points conceded. A forfeit counts as {{ event.forfeit_points }}–0.</small></p>
+  <p class="muted"><small>MP matches played, W wins, L losses, PF points for, PA points against, PD point differential (PF − PA).</small></p>
   {% include "events/partials/ranking_rules.html" %}
 
   {% if bracket %}

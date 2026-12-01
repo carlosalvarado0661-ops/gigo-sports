@@ -4,7 +4,7 @@
 {% block content %}
 {% include "events/organize/_nav.html" %}
 <h1>{{ division.name }}</h1>
-<p class="muted">Official ranking basis: <strong>{{ event.get_ranking_basis_display }}</strong> (whole event). {% if division.playoff_size %}Top {{ division.playoff_size }} advance to a single-elimination playoff.{% else %}No playoff: the leaderboard decides the winner.{% endif %}</p>
+<p class="muted">{% if division.playoff_size %}Top {{ division.playoff_size }} advance to a single-elimination playoff.{% else %}No playoff: the leaderboard decides the winner.{% endif %}</p>
 
 {% if division.champion %}<div class="champion">{% icon 'trophy' %}<span>{{ division.champion.name }}<br><small>Champion</small></span></div>{% endif %}
 {% if stale %}<div class="card bad" role="alert">
@@ -19,7 +19,7 @@
 
 <div class="table-wrap card" style="padding:0">
   <table class="data">
-    <thead><tr><th>#</th><th>{{ division.unit|capfirst }}</th><th class="num">MP</th><th class="num">W</th><th class="num">L</th><th class="num">PF</th><th class="num">PA</th><th class="num">+/−</th><th>Tie-break</th></tr></thead>
+    <thead><tr><th>#</th><th>{{ division.unit|capfirst }}</th><th class="num">MP</th><th class="num">W</th><th class="num">L</th><th class="num">PF</th><th class="num">PA</th><th class="num"><abbr title="Point differential">PD</abbr></th><th>Tie-break</th></tr></thead>
     <tbody>
       {% for r in state.rows %}
         <tr class="{% if division.playoff_size and forloop.counter == division.playoff_size %}cut{% endif %}">

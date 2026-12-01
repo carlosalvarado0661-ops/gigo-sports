@@ -3,18 +3,18 @@
 Standings are always recomputed from the current match results, so a
 corrected score replaces the old one instead of being counted twice.
 
-Provisional tie-break order (see COMPETITION_RULES.md):
-  basis 'wins':   wins, fewer losses, head-to-head (fixed teams only),
-                  point differential, points scored.
-  basis 'points': points scored, wins, point differential, head-to-head.
-Anything still tied is flagged ``unresolved`` until the director orders it.
+A primary method ranks everyone; the organizer's tiebreakers are used, in order,
+only inside a group the method leaves level. Anything still tied is flagged
+``unresolved`` until the director orders it.
 """
 from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
+from fractions import Fraction
 from typing import Hashable
 
+BASIS_RECORD = 'record'
 BASIS_WINS = 'wins'
 BASIS_POINTS = 'points'
 
@@ -63,6 +63,11 @@ class StandingRow:
     def diff(self) -> int:
         return self.points_for - self.points_against
 
+    @property
+    def win_pct(self) -> Fraction:
+        """Exact, so 1-2 and 2-4 are level. Nothing played counts as 0."""
+        return Fraction(self.wins, self.played) if self.played else Fraction(0)
+
 
 def tally(participants, results: list[MatchResult]) -> dict:
     rows = {p: StandingRow(p) for p in participants}
@@ -86,16 +91,34 @@ def tally(participants, results: list[MatchResult]) -> dict:
     return rows
 
 
-def _head_to_head(group: list[StandingRow], results: list[MatchResult]) -> dict:
+def _head_to_head_wins(group, results) -> dict:
     ids = {row.participant for row in group}
     wins = defaultdict(int)
     for r in results:
-        if len(r.side_a) != 1 or len(r.side_b) != 1:
+        if len(r.side_a) == 1 and len(r.side_b) == 1 and r.winner:
+            a, b = r.side_a[0], r.side_b[0]
+            if a in ids and b in ids:
+                wins[a if r.winner == 'A' else b] += 1
+    return wins
+
+
+def _head_to_head(group, results) -> dict:
+    """Win percentage in matches among the tied teams, or {} when some of them
+    never met: a team must not gain or lose from matches it was not given."""
+    ids = {row.participant for row in group}
+    played, won, met = defaultdict(int), defaultdict(int), set()
+    for r in results:
+        if len(r.side_a) != 1 or len(r.side_b) != 1 or not r.winner:
             continue
         a, b = r.side_a[0], r.side_b[0]
-        if a in ids and b in ids and r.winner:
-            wins[a if r.winner == 'A' else b] += 1
-    return wins
+        if a in ids and b in ids:
+            met.add(frozenset((a, b)))
+            played[a] += 1
+            played[b] += 1
+            won[a if r.winner == 'A' else b] += 1
+    if len(met) < len(ids) * (len(ids) - 1) // 2:
+        return {}
+    return {p: Fraction(won[p], played[p]) for p in ids}
 
 
 def _split(group, key):
@@ -105,20 +128,50 @@ def _split(group, key):
     return [out[k] for k in sorted(out, reverse=True)]
 
 
-LABELS = {'wins': 'Most wins', 'head-to-head': 'Head-to-head wins among the tied teams',
-          'point differential': 'Point differential', 'points scored': 'Points scored'}
+# What an organizer can choose, in words for the note, and for the rules.
+CRITERIA = {
+    'diff': ('point differential', 'Point differential (points scored minus points conceded)'),
+    'h2h': ('head-to-head', 'Head-to-head record among the tied teams'),
+    'scored': ('total points scored', 'Total points scored'),
+    'conceded': ('fewest points conceded', 'Fewest points conceded'),
+    'record': ('win-loss record', 'Win-loss record'),
+}
+# Earlier rules, kept only so that events already under way are not changed.
+LEGACY = {
+    'h2h_wins': ('head-to-head', 'Head-to-head wins among the tied teams'),
+    'wins': ('most wins', 'Most wins'),
+}
+PRIMARY = {
+    BASIS_RECORD: ('win-loss record', ['Win-loss record (win percentage, so uneven numbers of matches compare fairly)']),
+    BASIS_WINS: ('most wins, then fewest losses', ['Most wins', 'Fewest losses']),
+    BASIS_POINTS: ('total points scored', ['Most points scored']),
+}
+DEFAULT_TIEBREAKERS = {BASIS_RECORD: ['diff', 'h2h', 'scored'], BASIS_WINS: ['diff', 'h2h', 'scored'],
+                       BASIS_POINTS: ['record', 'diff', 'h2h']}
+# A tiebreaker that repeats the primary method could never separate anyone.
+REPEATS = {BASIS_RECORD: {'record'}, BASIS_WINS: {'record', 'wins'}, BASIS_POINTS: {'scored'}}
 
 
-def _tiebreaks(basis, team_format):
-    if basis == BASIS_POINTS:
-        return ['wins', 'point differential'] + (['head-to-head'] if team_format else [])
-    return (['head-to-head'] if team_format else []) + ['point differential', 'points scored']
+def tiebreak_order(basis, chosen=None, team_format=True) -> list[str]:
+    """The tiebreakers that really apply, in order, without repeats."""
+    chosen = DEFAULT_TIEBREAKERS[basis] if chosen is None else chosen
+    known = [k for k in dict.fromkeys(chosen) if k in CRITERIA or k in LEGACY]
+    return [k for k in known if k not in REPEATS[basis] and (team_format or not k.startswith('h2h'))]
 
 
-def ranking_rules(basis, team_format) -> list[str]:
-    """The order used below, in words."""
-    first = ['Most points scored'] if basis == BASIS_POINTS else ['Most wins', 'Fewest losses']
-    return first + [LABELS[n] for n in _tiebreaks(basis, team_format)] + ['Director decision']
+def _words(key):
+    return CRITERIA.get(key) or LEGACY[key]
+
+
+def ranking_rules(basis, chosen=None, team_format=True) -> list[str]:
+    """Every step, in order, as shown to organizers and participants."""
+    return PRIMARY[basis][1] + [_words(k)[1] for k in tiebreak_order(basis, chosen, team_format)] + ['Director decision']
+
+
+def ranking_sentence(basis, chosen=None, team_format=True) -> str:
+    names = [_words(k)[0] for k in tiebreak_order(basis, chosen, team_format)]
+    ties = f"Ties are broken by {', then '.join(names)}." if names else 'There are no tiebreakers.'
+    return f'Ranked by {PRIMARY[basis][0]}. {ties} Anything still tied is decided by the director.'
 
 
 def record(row) -> list:
@@ -136,36 +189,52 @@ def _decision(group, overrides):
     return None
 
 
-def compute_standings(participants, results: list[MatchResult], basis: str = BASIS_WINS,
-                      overrides: list[list] | None = None) -> list[StandingRow]:
-    """Return rows in rank order. ``overrides`` are director-supplied orders
-    for groups the rules could not separate: a plain list, or {'order', 'record'}
-    which stops counting when a tied record changes."""
+def compute_standings(participants, results: list[MatchResult], basis: str = BASIS_RECORD,
+                      overrides: list[list] | None = None, tiebreakers: list[str] | None = None,
+                      team_format: bool | None = None) -> list[StandingRow]:
+    """Return rows in rank order. ``tiebreakers`` are the organizer's choices (None
+    means the defaults). ``overrides`` are director-supplied orders for groups the
+    rules could not separate: a plain list, or {'order', 'record'} which stops
+    counting when a tied record changes."""
     rows = list(tally(participants, results).values())
-    team_format = all(len(r.side_a) == 1 and len(r.side_b) == 1 for r in results)
+    if team_format is None:
+        team_format = all(len(r.side_a) == 1 and len(r.side_b) == 1 for r in results)
 
-    primary = (lambda r: (r.points_for,)) if basis == BASIS_POINTS else (lambda r: (r.wins, -r.losses))
+    primary = {BASIS_RECORD: lambda r: r.win_pct, BASIS_WINS: lambda r: (r.wins, -r.losses),
+               BASIS_POINTS: lambda r: r.points_for}[basis]
+
+    def h2h(group):
+        table = _head_to_head(group, results)
+        return lambda r: table.get(r.participant, 0)
+
+    def h2h_wins(group):
+        table = _head_to_head_wins(group, results)
+        return lambda r: table[r.participant]
+
     keys = {
-        'wins': lambda g: (lambda r: r.wins),
-        'head-to-head': lambda g: (lambda r, h=_head_to_head(g, results): h[r.participant]),
-        'point differential': lambda g: (lambda r: r.diff),
-        'points scored': lambda g: (lambda r: r.points_for),
+        'diff': lambda g: (lambda r: r.diff), 'scored': lambda g: (lambda r: r.points_for),
+        'conceded': lambda g: (lambda r: -r.points_against), 'record': lambda g: (lambda r: r.win_pct),
+        'wins': lambda g: (lambda r: r.wins), 'h2h': h2h, 'h2h_wins': h2h_wins,
     }
-    steps = [(name, keys[name]) for name in _tiebreaks(basis, team_format)]
+    steps = tiebreak_order(basis, tiebreakers, team_format)
 
-    def resolve(group, step_index=0, note=''):
+    def resolve(group, used=(), spent=frozenset()):
+        """Split by the first rule that separates anyone, then start again inside each
+        smaller group: head-to-head between two teams can settle what three could not."""
         if len(group) == 1:
-            group[0].tiebreak_note = note
-            return [[group[0]]]
-        if step_index >= len(steps):
+            group[0].tiebreak_note = ', then '.join(used)
             return [group]
-        name, make_key = steps[step_index]
-        parts = _split(group, make_key(group))
-        out = []
-        for part in parts:
-            n = (f'{note}, then {name}' if note else name) if len(parts) > 1 else note
-            out.extend(resolve(part, step_index + 1, n))
-        return out
+        for name in steps:
+            if name in spent:
+                continue
+            if name in LEGACY:
+                spent = spent | {name}      # the earlier rules looked once only
+            parts = _split(group, keys[name](group))
+            if len(parts) > 1:
+                word = _words(name)[0]
+                notes = used if word in used else used + (word,)
+                return [g for part in parts for g in resolve(part, notes, spent)]
+        return [group]
 
     ordered_groups = []
     for group in _split(rows, primary):

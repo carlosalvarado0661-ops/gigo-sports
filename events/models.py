@@ -2,12 +2,15 @@ import secrets
 from datetime import datetime, timedelta
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.functional import cached_property
 from django.utils.text import slugify
+
+from competition.standings import DEFAULT_TIEBREAKERS
 
 from users.models import display_name_for
 
@@ -45,6 +48,10 @@ class Sport(models.Model):
             slug='pickleball', defaults={'name': 'Pickleball', 'icon': 'paddle'})[0]
 
 
+def default_tiebreakers():
+    return list(DEFAULT_TIEBREAKERS['record'])
+
+
 class Event(models.Model):
     KIND_LEAGUE, KIND_TOURNAMENT = 'league', 'tournament'
     KIND_CHOICES = [(KIND_LEAGUE, 'League (multiweek)'), (KIND_TOURNAMENT, 'Tournament')]
@@ -56,7 +63,9 @@ class Event(models.Model):
                       (STATUS_LIVE, 'Live / in progress'), (STATUS_COMPLETED, 'Completed')]
     REG_OPEN, REG_CLOSED = 'open', 'closed'
     REG_CHOICES = [(REG_OPEN, 'Open'), (REG_CLOSED, 'Closed')]
-    BASIS_CHOICES = [('wins', 'Wins / losses'), ('points', 'Total points scored')]
+    BASIS_CHOICES = [('record', 'Win-loss record'), ('wins', 'Most wins'), ('points', 'Total points scored')]
+    # Kinds with round-robin or league play. Pure single elimination would have no standings.
+    STANDINGS_KINDS = (KIND_LEAGUE, KIND_TOURNAMENT)
 
     sport = models.ForeignKey(Sport, on_delete=models.PROTECT, related_name='events')
     name = models.CharField(max_length=120)
@@ -74,7 +83,8 @@ class Event(models.Model):
     director = models.ForeignKey(User, on_delete=models.PROTECT, related_name='directed_events')
     player_scoring = models.BooleanField(
         default=False, help_text='Let players submit scores for their own matches.')
-    ranking_basis = models.CharField(max_length=10, choices=BASIS_CHOICES, default='wins')
+    ranking_basis = models.CharField(max_length=10, choices=BASIS_CHOICES, default='record')
+    tiebreakers = models.JSONField(default=default_tiebreakers, blank=True)      # see competition/standings.py
     forfeit_points = models.PositiveSmallIntegerField(
         default=11, help_text='Points credited to the winner of a forfeit (loser gets 0).')
     created_at = models.DateTimeField(auto_now_add=True)
@@ -88,6 +98,11 @@ class Event(models.Model):
     RESERVED_SLUGS = ('new', 'start', 'requests')      # pages under /organize/
 
     def save(self, *args, **kwargs):
+        fields = kwargs.get('update_fields')
+        if self.pk and (fields is None or {'ranking_basis', 'tiebreakers'} & set(fields)):
+            old = Event.objects.filter(pk=self.pk).values_list('ranking_basis', 'tiebreakers').first()
+            if old and old != (self.ranking_basis, self.tiebreakers) and self.ranking_locked:
+                raise ValidationError('Ranking rules are locked because play has started.')
         if self.sport_id is None:
             self.sport = Sport.default()
         if not self.slug:
@@ -139,6 +154,15 @@ class Event(models.Model):
     @property
     def is_league(self):
         return self.kind == self.KIND_LEAGUE
+
+    @property
+    def uses_standings(self):
+        return self.kind in self.STANDINGS_KINDS
+
+    @property
+    def ranking_locked(self):
+        """Nobody may change how teams are ranked once there is a result or a bracket."""
+        return bool(self.pk) and (self.play_started or self.divisions.filter(seeds_published=True).exists())
 
     @property
     def play_started(self):

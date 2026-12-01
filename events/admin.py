@@ -28,6 +28,9 @@ class EventAdmin(admin.ModelAdmin):
     search_fields = ('name', 'venue', 'join_code')
     inlines = [DivisionInline, RoleInline]
 
+    def get_readonly_fields(self, request, obj=None):
+        return ('ranking_basis', 'tiebreakers') if obj and obj.ranking_locked else ()
+
 
 @admin.register(Entry)
 class EntryAdmin(admin.ModelAdmin):

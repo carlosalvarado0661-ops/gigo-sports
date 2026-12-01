@@ -27,6 +27,12 @@
   </form>
 </div>
 
+{% if event.uses_standings %}
+<div class="section-head"><h2>Standings &amp; tiebreaker rules</h2>{% if not event.ranking_locked %}<a class="btn small light" href="{% url 'events:org_event_edit' event.slug %}#ranking">Change</a>{% endif %}</div>
+{% if event.ranking_locked %}<p class="muted">Locked: play has started.</p>{% elif event.status == 'draft' %}<p class="muted">Review these before you announce the event. They lock at the first result.</p>{% else %}<p class="muted">These lock at the first result.</p>{% endif %}
+{% include "events/partials/ranking_rules.html" %}
+{% endif %}
+
 {% if disputes %}
   <div class="card bad">
     <h3>Disputed scores</h3>

@@ -11,7 +11,6 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from competition.standings import ranking_rules
 from users.views import safe_next
 
 from . import sports
@@ -21,7 +20,7 @@ from .permissions import (can_keep_score, can_manage, can_submit_score, can_view
                           grant_invite, roles_for)
 from .services import cards, partners, players, playoffs, registration, scheduling, scoring
 from .services.dates import focus_meeting, today
-from .services.standings import division_standings
+from .services.standings import division_standings, rules_for
 
 
 def invite_url(request, event, division=None):
@@ -117,6 +116,7 @@ def event_detail(request, slug):
         'can_score': can_keep_score(request.user, event),
         'invite_url': invite_url(request, event),
         'champions': [d for d in divisions if d.champion_id],
+        'rules': rules_for(event),
         'schedule_pending': not event.has_ended and not any(m.is_published for m in meetings),
     }
     return render(request, 'events/event_detail.html', context)
@@ -176,8 +176,7 @@ def event_standings(request, slug):
     return render(request, 'events/standings.html', {
         'event': event, 'divisions': divisions, 'division': division, 'rows': rows,
         'published': published, 'scope': scope, 'meeting': meeting, 'bracket': bracket,
-        'basis': event.get_ranking_basis_display(),
-        'rules': ranking_rules(event.ranking_basis, not division.is_scramble),
+        'rules': rules_for(event, division),
     })
 
 
@@ -237,6 +236,7 @@ def join(request, slug):
     return render(request, 'events/join.html', {
         'event': event, 'form': form, 'preselected': preselected, 'divisions': divisions,
         'existing': existing, 'available': [d for d in queryset if d.spots_remaining > 0],
+        'rules': rules_for(event, preselected),
     })
 
 

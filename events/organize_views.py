@@ -5,15 +5,13 @@ from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Count, Prefetch, Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
-
-from competition.standings import ranking_rules
 
 from .forms import (DivisionForm, EventForm, MatchEditForm, MeetingForm, NewDateForm, OrganizerRequestForm, PlanForm, RequestedPairingForm,
                     ScoreForm, StaffEntryForm, StaffForm, SubstituteForm)
@@ -23,6 +21,7 @@ from .services import match_changes, organizers, playoffs, proposals, registrati
 from .services.dates import focus_meeting, today
 from .services.lineups import snapshot_lineup
 from .services.scheduling import fmt_time
+from .services.standings import rules_for
 from .views import invite_url
 
 
@@ -112,9 +111,14 @@ def event_create(request):
 def event_edit(request, event):
     form = EventForm(request.POST or None, instance=event)
     if request.method == 'POST' and form.is_valid():
-        form.save()
-        messages.success(request, 'Event settings saved.')
-        return redirect('events:org_event', slug=event.slug)
+        try:
+            with transaction.atomic():
+                form.save()
+        except ValidationError as exc:      # a result came in while this page was open
+            form.add_error(None, exc)
+        else:
+            messages.success(request, 'Event settings saved.')
+            return redirect('events:org_event', slug=event.slug)
     return render(request, 'events/organize/event_form.html', {'form': form, 'event': event})
 
 
@@ -131,7 +135,7 @@ def event_hub(request, event):
         meetings.append({'m': m, 'total': m.total, 'done': m.done, 'unplaced': m.unplaced})
     return render(request, 'events/organize/event_hub.html', {
         'event': event, 'divisions': divisions, 'meetings': meetings,
-        'invite_url': invite_url(request, event),
+        'invite_url': invite_url(request, event), 'rules': rules_for(event),
         'disputes': event.matches.filter(disputed=True).with_names(),
         'roles': roles_for(request.user, event),
     })
@@ -737,7 +741,7 @@ def playoffs_view(request, event, division_id):
                                'rank': r.rank})
     return render(request, 'events/organize/playoffs.html', {
         'event': event, 'division': division, 'state': state, 'bracket': bracket, 'tie_groups': tie_groups,
-        'rules': ranking_rules(event.ranking_basis, not division.is_scramble),
+        'rules': rules_for(event, division),
         'tie_expired': playoffs.has_expired_decision(division),
         'stale': playoffs.stale_reason(division), 'bracket_played': any(m.is_done for m in bracket),
     })

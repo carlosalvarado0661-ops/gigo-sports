@@ -168,7 +168,7 @@ class Command(BaseCommand):
         classic = Event.objects.create(
             name='Fall Classic Doubles', kind=Event.KIND_TOURNAMENT, venue='Lakeview Athletic Club',
             address='88 Shore Rd', start_date=day(11), status=Event.STATUS_UPCOMING,
-            registration_status=Event.REG_OPEN, director=director, ranking_basis='wins',
+            registration_status=Event.REG_OPEN, director=director,
             description='Round robin, then a top-4 bracket in Advanced Men’s.')
         adv = Division.objects.create(event=classic, level='advanced', category='mens',
                                       format=Division.FIXED, capacity=6, playoff_size=4)

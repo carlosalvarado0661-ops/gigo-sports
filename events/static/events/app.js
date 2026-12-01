@@ -169,6 +169,47 @@
   // Offline page and home-screen install support
   if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(function () {}); }
 
+  // Tiebreakers: move up or down, never pick one twice, and say the result in words
+  var ties = document.querySelector('[data-tiebreaks]');
+  if (ties) {
+    var picks = Array.prototype.slice.call(ties.querySelectorAll('select'));
+    var basisSelect = document.querySelector('[name=ranking_basis]');
+    var preview = document.querySelector('[data-rules-preview]');
+    var repeats = { record: ['record'], wins: ['record'], points: ['scored'] };
+    var update = function () {
+      var taken = picks.map(function (s) { return s.value; });
+      picks.forEach(function (s, i) {
+        Array.prototype.forEach.call(s.options, function (o) {
+          o.disabled = !!o.value && (repeats[basisSelect.value].indexOf(o.value) !== -1 ||
+            taken.some(function (v, j) { return j !== i && v === o.value; }));
+        });
+      });
+      var names = picks.filter(function (s) { return s.value && repeats[basisSelect.value].indexOf(s.value) === -1; })
+        .map(function (s) { return s.options[s.selectedIndex].text.toLowerCase(); });
+      preview.textContent = 'Ranked by ' + basisSelect.options[basisSelect.selectedIndex].text.toLowerCase() + '. ' +
+        (names.length ? 'Ties are broken by ' + names.join(', then ') + '.' : 'There are no tiebreakers.') +
+        ' Anything still tied is decided by the director.';
+    };
+    ties.querySelectorAll('[data-shift]').forEach(function (b) {
+      var at = picks.indexOf(b.closest('li').querySelector('select')), to = at + Number(b.getAttribute('data-shift'));
+      if (to < 0 || to >= picks.length) { b.disabled = true; }
+      b.hidden = false;
+      b.addEventListener('click', function () {
+        var v = picks[at].value;
+        picks[at].value = picks[to].value; picks[to].value = v;
+        // Values may have been disabled in the other list, so clear that first
+        picks.forEach(function (s) { Array.prototype.forEach.call(s.options, function (o) { o.disabled = false; }); });
+        update();
+      });
+    });
+    basisSelect.addEventListener('change', function () {
+      picks.forEach(function (s) { if (repeats[basisSelect.value].indexOf(s.value) !== -1) { s.value = ''; } });
+      update();
+    });
+    ties.addEventListener('change', update);
+    update();
+  }
+
   // Keep closed date sections closed (live pages reload themselves)
   document.querySelectorAll('details.day').forEach(function (d) {
     var key = 'day:' + d.getAttribute('data-day');

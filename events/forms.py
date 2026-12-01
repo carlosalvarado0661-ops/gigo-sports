@@ -1,6 +1,7 @@
 from django import forms
 from django.db.models import Q
 
+from competition.standings import CRITERIA, DEFAULT_TIEBREAKERS, REPEATS
 from users.models import OrganizerRequest
 
 from .models import Division, Entry, Event, EventRole, Match, Meeting, MeetingPlan, Sport
@@ -22,13 +23,16 @@ class EventForm(forms.ModelForm):
     class Meta:
         model = Event
         fields = ['sport', 'name', 'kind', 'venue', 'address', 'start_date', 'end_date', 'description',
-                  'visibility', 'status', 'registration_status', 'player_scoring', 'ranking_basis',
-                  'forfeit_points']
+                  'visibility', 'status', 'registration_status', 'player_scoring', 'forfeit_points',
+                  'ranking_basis']
         widgets = {'start_date': DATE, 'end_date': DATE, 'description': forms.Textarea(attrs={'rows': 3})}
         labels = {'registration_status': 'Registration', 'status': 'Event status',
-                  'ranking_basis': 'Official ranking basis (whole event)',
+                  'ranking_basis': 'Primary ranking method',
                   'player_scoring': 'Players may enter scores for their own matches'}
-        help_texts = {'address': 'Street, city and state, so map directions work.'}
+        help_texts = {'address': 'Street, city and state, so map directions work.',
+                      'ranking_basis': 'Win-loss record uses win percentage, so it stays fair when some play more matches than others.'}
+
+    TIEBREAKS = [f'tiebreak_{i}' for i in range(1, 5)]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -42,16 +46,56 @@ class EventForm(forms.ModelForm):
                 self.fields['sport'].disabled = True
             self.fields['kind'].disabled = True
             self.fields['kind'].help_text = 'Locked: play has started.'
-            if self.instance.divisions.filter(seeds_published=True).exists():
-                self.fields['ranking_basis'].disabled = True
-                self.fields['ranking_basis'].help_text = 'Locked: playoff seeds are published.'
+        # Earlier head-to-head rule, if an event with no results left still has it.
+        chosen = ['h2h' if k == 'h2h_wins' else k for k in self.instance.tiebreakers]
+        chosen = [k for k in dict.fromkeys(chosen) if k in CRITERIA]
+        options = [('', 'None')] + [(k, words[1].split(' (')[0].split(' among')[0]) for k, words in CRITERIA.items()]
+        for i, name in enumerate(self.TIEBREAKS):
+            self.fields[name] = forms.ChoiceField(label=f'Tiebreaker {i + 1}', choices=options, required=False,
+                                                  initial=chosen[i] if i < len(chosen) else '')
+        self.ranking_locked = self.instance.ranking_locked
+        if self.ranking_locked:
+            for name in ['ranking_basis', *self.TIEBREAKS]:
+                self.fields[name].disabled = True
+
+    @property
+    def main_fields(self):
+        return [f for f in self if f.name not in ('ranking_basis', *self.TIEBREAKS)]
+
+    @property
+    def tiebreak_fields(self):
+        return [self[n] for n in self.TIEBREAKS]
 
     def clean(self):
         data = super().clean()
         s, e = data.get('start_date'), data.get('end_date')
         if s and e and e < s:
             self.add_error('end_date', 'End date is before the start date.')
+        if not self.ranking_locked:
+            self._clean_tiebreakers(data)
         return data
+
+    def _clean_tiebreakers(self, data):
+        basis = data.get('ranking_basis')
+        if basis not in DEFAULT_TIEBREAKERS:
+            return
+        if not any(self.add_prefix(n) in self.data for n in self.TIEBREAKS):      # not part of this form post
+            if not self.instance.pk:
+                self.instance.tiebreakers = list(DEFAULT_TIEBREAKERS[basis])
+            return
+        picked = []
+        for name in self.TIEBREAKS:
+            key = data.get(name)
+            if not key:
+                continue
+            if key in picked:
+                self.add_error(name, 'Already used above. Choose each tiebreaker once.')
+            elif key in REPEATS[basis]:
+                self.add_error(name, 'This is already the primary ranking method.')
+            else:
+                picked.append(key)
+        if not self.errors:
+            self.instance.tiebreakers = picked
 
 
 class DivisionForm(forms.ModelForm):

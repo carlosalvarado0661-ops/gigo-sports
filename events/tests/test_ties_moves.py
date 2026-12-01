@@ -21,7 +21,7 @@ class TieBreakTests(SimpleTestCase):
         # A, B, C: one win and one loss each against outsiders, plus A and B each beat C (and lost once more).
         games = self.games(('A', 'C', 11, 9), ('B', 'C', 11, 9), ('P', 'A', 11, 0), ('P', 'B', 11, 5),
                            ('C', 'P', 11, 0), ('Q', 'A', 11, 10), ('Q', 'B', 11, 10))
-        rows = {r.participant: r for r in compute_standings('ABCPQ', games)}
+        rows = {r.participant: r for r in compute_standings('ABCPQ', games, basis='wins', tiebreakers=['h2h_wins', 'diff', 'scored'])}
         self.assertEqual([rows[p].wins for p in 'ABC'], [1, 1, 1])
         self.assertEqual({rows[p].losses for p in 'ABC'}, {2})
         self.assertEqual(rows['C'].tiebreak_note, 'head-to-head')
@@ -30,10 +30,11 @@ class TieBreakTests(SimpleTestCase):
         self.assertTrue(rows['A'].diff < rows['C'].diff and rows['A'].rank < rows['C'].rank)
 
     def test_rules_in_words_match_the_basis_and_format(self):
-        self.assertEqual(ranking_rules('wins', True), [
-            'Most wins', 'Fewest losses', 'Head-to-head wins among the tied teams', 'Point differential',
-            'Points scored', 'Director decision'])
-        self.assertEqual(ranking_rules('points', False), ['Most points scored', 'Most wins', 'Point differential', 'Director decision'])
+        self.assertEqual(ranking_rules('wins', ['h2h_wins', 'diff', 'scored'], True), [
+            'Most wins', 'Fewest losses', 'Head-to-head wins among the tied teams',
+            'Point differential (points scored minus points conceded)', 'Total points scored', 'Director decision'])
+        self.assertEqual(ranking_rules('points', None, False), [
+            'Most points scored', 'Win-loss record', 'Point differential (points scored minus points conceded)', 'Director decision'])
 
 
 class DecisionTests(TestCase):
@@ -97,13 +98,13 @@ class DecisionTests(TestCase):
         public = self.client.get(reverse('events:standings', args=[self.event.slug]))
         for page in (public, self.page()):
             self.assertContains(page, 'How teams are ranked and ties are broken')
-            self.assertContains(page, 'Head-to-head wins among the tied teams')
+            self.assertContains(page, 'Head-to-head record among the tied teams')
 
     def test_scramble_rules_leave_out_head_to_head(self):
         make_division(self.event, fmt=Division.SCRAMBLE, capacity=8, level='advanced')
         d = self.event.divisions.get(format=Division.SCRAMBLE)
         r = self.client.get(reverse('events:standings', args=[self.event.slug]) + f'?division={d.pk}')
-        self.assertNotContains(r, 'Head-to-head wins among')
+        self.assertNotContains(r, 'Head-to-head record among')
 
 
 class Base(TestCase):

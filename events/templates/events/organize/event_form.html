@@ -8,13 +8,29 @@
   {% csrf_token %}
   {{ form.non_field_errors }}
   <div class="form-grid two">
-    {% for f in form %}
+    {% for f in form.main_fields %}
       <p {% if f.name == 'description' %}style="grid-column:1/-1"{% endif %}>
         {% if f.field.widget.input_type == 'checkbox' %}<label>{{ f }} {{ f.label }}</label>{% else %}<label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% endif %}
         {% if f.help_text %}<span class="helptext">{{ f.help_text }}</span>{% endif %}{{ f.errors }}
       </p>
     {% endfor %}
   </div>
+  <fieldset class="ranking" id="ranking">
+    <legend>Standings &amp; Tiebreaker Rules</legend>
+    {% if form.ranking_locked %}<p class="card warn">Locked because play has started. Changing how teams are ranked now would be unfair.</p>
+    {% else %}<p class="helptext">Used for live standings and for who reaches the playoffs. These lock at the first result.</p>{% endif %}
+    <p><label for="{{ form.ranking_basis.id_for_label }}">{{ form.ranking_basis.label }}</label>{{ form.ranking_basis }}<span class="helptext">{{ form.ranking_basis.help_text }}</span>{{ form.ranking_basis.errors }}</p>
+    <p class="helptext">Tiebreakers are used in this order, only for teams level on the primary method.</p>
+    <ol class="tiebreaks" data-tiebreaks>
+      {% for f in form.tiebreak_fields %}
+      <li>
+        <div class="tiebreak-row"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{% if not form.ranking_locked %}<button class="btn small light" type="button" data-shift="-1" aria-label="Move {{ f.label }} up" hidden>↑</button><button class="btn small light" type="button" data-shift="1" aria-label="Move {{ f.label }} down" hidden>↓</button>{% endif %}</div>
+        {{ f }}{{ f.errors }}
+      </li>
+      {% endfor %}
+    </ol>
+    <p class="rules-line" data-rules-preview aria-live="polite"></p>
+  </fieldset>
   <p class="muted">Registration and event status are independent: close registration and keep the event live so spectators can follow it.</p>
   <button class="btn" type="submit">{% if creating %}Create event{% else %}Save{% endif %}</button>
 </form>

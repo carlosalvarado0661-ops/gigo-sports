@@ -1,5 +1,11 @@
+{% if event.uses_standings %}
+<p class="rules-line">{{ rules.sentence }}</p>
 <details class="card flat">
   <summary>How teams are ranked and ties are broken</summary>
-  <ol style="padding-left:20px;margin-top:10px">{% for r in rules %}<li>{{ r }}</li>{% endfor %}</ol>
-  <p class="helptext">Each step is used only for teams still tied after the one before.{% if division.is_scramble %} Head-to-head is not used in a scramble because partners change.{% else %} Head-to-head counts matches between the tied teams only.{% endif %}</p>
+  <ol style="padding-left:20px;margin-top:10px">{% for r in rules.steps %}<li>{{ r }}</li>{% endfor %}</ol>
+  <p class="helptext">Each step is used only for those still tied after the one before.{% if rules.strict_h2h and rules.teams %} When a step separates some of them, the rest start again from the first tiebreaker.{% endif %}
+  {% if rules.h2h and rules.teams %}{% if rules.strict_h2h %}Head-to-head counts only matches between the tied teams, and only when all of them have played each other.{% else %}Head-to-head counts matches between the tied teams.{% endif %}{% endif %}
+  {% if rules.h2h and rules.players %}Head-to-head is not used in scrambles because partners change.{% endif %}
+  Point differential is points scored minus points conceded. Only finished matches count: a forfeit counts as {{ rules.forfeit_points }}–0, and byes, cancelled and unplayed matches do not count.</p>
 </details>
+{% endif %}

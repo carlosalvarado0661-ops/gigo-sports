@@ -40,9 +40,26 @@ def division_standings(division, meeting=None):
     results = results_for(division, meeting, entries=entries)
     with_results = {p for r in results for p in r.side_a + r.side_b}
     participants = [e.pk for e in entries.values() if e.is_active or e.pk in with_results]
-    rows = calc.compute_standings(participants, results, basis=division.event.ranking_basis,
+    event = division.event
+    rows = calc.compute_standings(participants, results, basis=event.ranking_basis, tiebreakers=event.tiebreakers,
+                                  team_format=not division.is_scramble,
                                   overrides=division.tie_overrides if meeting is None else None)
     for row in rows:
         row.entry = entries.get(row.participant)
         row.tied_names = [entries[p].name for p in row.tied_with if p in entries]
     return rows
+
+
+def rules_for(event, division=None):
+    """The event's ranking rules in words, for a division or for the whole event."""
+    if division is not None:
+        teams, players = not division.is_scramble, division.is_scramble
+    else:
+        formats = set(event.divisions.values_list('format', flat=True))
+        players = 'scramble' in formats
+        teams = not players or len(formats) > 1
+    args = event.ranking_basis, event.tiebreakers, teams
+    chosen = calc.tiebreak_order(event.ranking_basis, event.tiebreakers)
+    return {'steps': calc.ranking_rules(*args), 'sentence': calc.ranking_sentence(*args),
+            'h2h': any(k.startswith('h2h') for k in chosen), 'strict_h2h': 'h2h' in chosen,
+            'teams': teams, 'players': players, 'forfeit_points': event.forfeit_points}

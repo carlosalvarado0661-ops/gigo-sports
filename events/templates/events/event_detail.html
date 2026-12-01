@@ -67,6 +67,7 @@
     <p class="muted">{{ event.start_date|date:"D, M j, Y" }}{% if event.end_date and event.end_date != event.start_date %} to {{ event.end_date|date:"D, M j" }}{% endif %}</p>
     {% if event.description %}<p>{{ event.description|linebreaksbr }}</p>{% endif %}
   </div>
+  {% if event.uses_standings %}<div class="section-head"><h2>Standings &amp; tiebreakers</h2></div>{% include "events/partials/ranking_rules.html" %}{% endif %}
   {% if event.is_registration_open %}{% include "events/partials/share.html" %}{% endif %}
 </aside>
 </div>

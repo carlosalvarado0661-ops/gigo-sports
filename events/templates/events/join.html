@@ -41,6 +41,7 @@
       <div class="field"><label for="{{ form.team_name.id_for_label }}">{{ form.team_name.label }}</label>{{ form.team_name }}</div>
     </div>
     {% endif %}
+    {% include "events/partials/ranking_rules.html" %}
     <p class="muted">Joining as <strong>{{ user.player.display_name|default:user.email }}</strong></p>
     <button type="submit" class="btn join block" data-busy="Saving your spot…">Confirm</button>
   </form>
