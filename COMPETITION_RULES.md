@@ -44,6 +44,18 @@ The director picks one official basis per event (Settings → *Official ranking 
 * Every entry, correction, forfeit, clearing and dispute is written to the
   match's audit history (who, when, old → new).
 
+## Profile statistics
+
+* A player's profile counts every recorded result in any league, tournament or
+  playoff, once for each person in that match's lineup: both members of a fixed
+  team, and all four scramble players.
+* **Forfeits count like the standings:** a win for the side that was there, a loss
+  for the side that forfeited. In a scramble, the partner left behind by a
+  withdrawal gets neither.
+* Byes, cancelled and unplayed matches, and partners who never accepted, do not count.
+* Win % = wins ÷ matches played, rounded to a whole number; a dash until there is a result.
+* Corrected or cleared scores change the profile at once.
+
 ## Score disputes
 
 * Any player in the match (or staff) can flag a recorded score as disputed with a note.

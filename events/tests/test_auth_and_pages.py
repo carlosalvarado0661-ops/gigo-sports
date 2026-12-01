@@ -11,7 +11,7 @@ from .factories import PASSWORD, add_teams, make_division, make_event, make_meet
 class AuthTests(TestCase):
     def test_signup_logs_in_and_lands_on_pickleball_home(self):
         resp = self.client.post(reverse('users:register'), {
-            'email': 'New.Player@Test.example', 'display_name': 'New Player', 'skill_level': 'beginner',
+            'email': 'New.Player@Test.example', 'first_name': 'New', 'last_name': 'Player',
             'password1': 'a-strong-pass-951', 'password2': 'a-strong-pass-951'})
         self.assertRedirects(resp, reverse('events:home'))
         home = self.client.get(reverse('events:sport_home', args=['pickleball']))
@@ -22,14 +22,14 @@ class AuthTests(TestCase):
     def test_signup_returns_to_next(self):
         target = '/e/some-event/register/?d=3'
         resp = self.client.post(reverse('users:register'), {
-            'email': 'x@test.example', 'display_name': 'X', 'skill_level': 'beginner',
+            'email': 'x@test.example', 'first_name': 'X', 'last_name': 'Y',
             'password1': 'a-strong-pass-951', 'password2': 'a-strong-pass-951', 'next': target})
         self.assertRedirects(resp, target, fetch_redirect_response=False)
 
     def test_duplicate_email_rejected(self):
         make_user('dup')
         resp = self.client.post(reverse('users:register'), {
-            'email': 'DUP@test.example', 'display_name': 'D', 'skill_level': 'beginner',
+            'email': 'DUP@test.example', 'first_name': 'D', 'last_name': 'E',
             'password1': 'a-strong-pass-951', 'password2': 'a-strong-pass-951'})
         self.assertContains(resp, 'already exists')
 

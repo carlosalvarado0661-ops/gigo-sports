@@ -75,7 +75,7 @@ addresses are fictional (`@example.com`).
 |---|---|
 | **Riverside Tuesday League** (live, registration closed) | 6 teams on 4 courts, 6–8 PM. Week 1: 2 matches each = 6 matches, all scored. Week 2: copied, then changed to 3 each = 9 matches, published, first round scored. Week 3: draft copy |
 | **Saturday Scramble Social** (open, 1 player spot left) | Log in as `player@example.com`, tap Join → Confirm. That fills 8 players. As director, generate the session: 7 rounds on 2 courts, everyone partners everyone once |
-| **Fall Classic Doubles** (open) | Round robin plus a top-4 playoff. "2 team spots". Two divisions share a player |
+| **Fall Classic Doubles** (open) | Round robin plus a top-4 playoff. "2 of 6 team spots left". Two divisions share a player |
 | **Harvest Cup** (completed) | Round robin → reviewed seeds → final → champion |
 | **Members Night Scramble** (private) | Hidden from lists and direct links. Opens only with the join code **`MEMB26`** or its invite link |
 
@@ -90,6 +90,9 @@ addresses are fictional (`@example.com`).
 | `/e/<event>/` | Event page: sticky Join bar, current round, divisions, invitation link, QR code, text-message link |
 | `/e/<event>/register/` | The single confirmation screen. Asks for a division or partner only when needed |
 | `/join/<CODE>/` | Invitation link / QR target (`?d=<division id>` preselects a division) |
+| `/users/register/` | Sign up: first name, last name, email, password |
+| `/users/profile/` | My profile: photo, flag, skill level, match statistics |
+| `/users/profile/edit/` | Edit profile and photo |
 | `/organize/` | Organizer dashboard |
 | `/organize/<event>/meetings/<n>/` | Weekly planner: settings, live target analysis, generate, edit, publish |
 | `/organize/<event>/courts/` | Court-by-court event-day view with quick score entry |
@@ -170,8 +173,8 @@ A future mobile API could call the same functions through the `events/services` 
   - The copied `db.sqlite3` was deleted and rebuilt from the new migrations.
     It held only the empty Learning Log schema: no users or entries.
 - **Dependencies:** `requirements.txt` now lists only what the app uses:
-  Django, segno (QR codes), asgiref, sqlparse and tzdata. Older packages
-  (bootstrap4, gunicorn, pillow, beautifulsoup4) may still be installed in the
+  Django, Pillow (profile photos), segno (QR codes), asgiref, sqlparse and tzdata. Older packages
+  (bootstrap4, gunicorn, beautifulsoup4) may still be installed in the
   venv but are unused.
 
 ## Backlog (not in the pilot)

@@ -28,7 +28,7 @@
     </nav>
     <div class="top-actions">
       {% if user.is_authenticated %}
-        <a class="who wide-only" href="{% url 'users:profile' %}">{{ user.player.display_name|default:user.email }}</a>
+        <a class="who wide-only" href="{% url 'users:profile' %}" {% if url_name == 'profile' or url_name == 'profile_edit' %}aria-current="page"{% endif %}>{% include "registration/_avatar.html" with player=user.player size="sm" alt="" %}Profile</a>
         <form action="{% url 'users:logout' %}" method="post" class="inline wide-only">
           {% csrf_token %}
           <button type="submit" class="btn small light">Log out</button>
@@ -60,7 +60,7 @@
   {% if show_organize %}
   <a href="{% url 'events:org_dashboard' %}" {% if url_name|slice:':4' == 'org_' %}class="on" aria-current="page"{% endif %}>{% icon 'organize' %}Organize</a>
   {% endif %}
-  <a href="{% url 'users:profile' %}" {% if url_name == 'profile' %}class="on" aria-current="page"{% endif %}>{% icon 'user' %}Account</a>
+  <a href="{% url 'users:profile' %}" {% if url_name == 'profile' or url_name == 'profile_edit' %}class="on" aria-current="page"{% endif %}>{% icon 'user' %}Profile</a>
   {% else %}
   <a href="{% url 'users:login' %}?next={{ request.get_full_path|urlencode }}" {% if url_name == 'login' %}class="on" aria-current="page"{% endif %}>{% icon 'login' %}Log in</a>
   {% endif %}

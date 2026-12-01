@@ -1,14 +1,21 @@
 {% extends "events/base.html" %}
+{% load pb %}
 {% block title %}Sign up{% endblock %}
 {% block content %}
-<div class="card auth-card">
-  <header class="page-head"><h1>Create your account</h1><p>Enter this once. Joining events then takes two taps.</p></header>
-  <form action="{% url 'users:register' %}" method="post" class="form" data-once>
-    {% csrf_token %}
-    {% include "events/partials/form_fields.html" %}
-    <input type="hidden" name="next" value="{{ next }}">
-    <button type="submit" class="btn block" data-busy="Creating…">Sign up</button>
-  </form>
-  <p style="margin-top:20px;text-align:center">Already have an account? <a href="{% url 'users:login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Log in</a></p>
+<div class="profile">
+  <section class="profile-hero compact">
+    <span class="avatar lg" aria-hidden="true"><span class="initials">{% icon 'user' %}</span></span>
+    <h1>Create your account</h1>
+    <p>{% if next %}Then you'll go right back to where you were.{% else %}Add a photo and details later.{% endif %}</p>
+  </section>
+  <div class="card signup-card">
+    <form action="{% url 'users:register' %}" method="post" class="form" data-once>
+      {% csrf_token %}
+      {% include "events/partials/form_fields.html" %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <button type="submit" class="btn block" data-busy="Creating…">Sign up</button>
+    </form>
+    <p style="margin-top:20px;text-align:center">Already have an account? <a href="{% url 'users:login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Log in</a></p>
+  </div>
 </div>
 {% endblock %}

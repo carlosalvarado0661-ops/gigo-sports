@@ -68,7 +68,7 @@
 {% block joinbar %}
 {% if open_divisions and event.is_registration_open and not my_entries %}
   <div class="joinbar"><div class="wrap">
-    <div class="info"><strong>{{ event.name }}</strong>{% for d in open_divisions %}{{ d.spots_label }}{% if not forloop.last %} · {% endif %}{% endfor %}</div>
+    <div class="info"><strong>{{ event.name }}</strong>{% if open_divisions|length == 1 %}{{ open_divisions.0.spots_label }}{% elif open_divisions|length == 2 %}{% for d in open_divisions %}<span>{{ d.spots_remaining }} of {{ d.capacity }} left · {{ d.name }}</span>{% endfor %}{% else %}Spots left in {{ open_divisions|length }} divisions{% endif %}</div>
     <a class="btn join" href="{% url 'events:join' event.slug %}">Join</a>
   </div></div>
 {% endif %}

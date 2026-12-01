@@ -53,6 +53,36 @@
     sync();
   }
 
+  // Profile photo: preview the new picture, or the initials after "Remove", before saving
+  var profileForm = document.getElementById('profile-form');
+  if (profileForm) {
+    var avatar = profileForm.querySelector('[data-avatar]');
+    var file = profileForm.querySelector('input[type=file]');
+    var remove = profileForm.querySelector('input[name=remove_photo]');
+    var note = document.getElementById('photo-note');
+    var original = avatar.innerHTML, originalNote = note.textContent, url = null;
+    var show = function (src) { avatar.innerHTML = ''; var img = document.createElement('img'); img.alt = 'New profile photo preview'; img.src = src; avatar.appendChild(img); };
+    var initials = function () { avatar.innerHTML = ''; var s = document.createElement('span'); s.className = 'initials'; s.textContent = profileForm.getAttribute('data-initials'); avatar.appendChild(s); };
+    file.addEventListener('change', function () {
+      if (url) { URL.revokeObjectURL(url); url = null; }
+      var f = file.files[0];
+      if (!f) { avatar.innerHTML = original; note.textContent = originalNote; return; }
+      if (['image/jpeg', 'image/png', 'image/webp'].indexOf(f.type) === -1 || f.size > 5 * 1024 * 1024) {
+        file.value = ''; avatar.innerHTML = original;
+        note.textContent = f.size > 5 * 1024 * 1024 ? 'That photo is larger than 5 MB. Choose a smaller one.' : 'Choose a JPEG, PNG or WebP photo.';
+        return;
+      }
+      if (remove) { remove.checked = false; }
+      url = URL.createObjectURL(f); show(url); note.textContent = 'Preview. Press Save to keep it.';
+    });
+    if (remove) {
+      remove.addEventListener('change', function () {
+        if (remove.checked) { file.value = ''; initials(); note.textContent = 'Your photo will be removed when you press Save.'; }
+        else { avatar.innerHTML = original; note.textContent = originalNote; }
+      });
+    }
+  }
+
   // Planner: live target analysis using the same server-side logic
   var planner = document.getElementById('planner-form');
   if (planner) {

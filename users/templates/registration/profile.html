@@ -1,17 +1,46 @@
 {% extends "events/base.html" %}
-{% block title %}Account{% endblock %}
+{% load pb %}
+{% block title %}My profile{% endblock %}
 {% block content %}
-<div class="card auth-card">
-  <header class="page-head"><h1>Account</h1><p>{{ user.email }}</p></header>
-  <form method="post" class="form">
+<div class="profile">
+  <section class="profile-hero" aria-label="Profile">
+    <a class="btn profile-edit-btn" href="{% url 'users:profile_edit' %}">{% icon 'pencil' %}Edit profile</a>
+    {% include "registration/_avatar.html" with size="xl" alt="Your profile photo" %}
+    <h1>{% if player.flag %}<span class="flag" role="img" aria-label="{{ player.country_name }}">{{ player.flag }}</span> {% endif %}{{ player.display_name }}</h1>
+    <p>{% if player.skill_level %}{{ player.get_skill_level_display }}{% else %}<a href="{% url 'users:profile_edit' %}">Add your skill level</a>{% endif %}</p>
+  </section>
+
+  <section class="stats-card" aria-label="Match results">
+    <span class="stats-badge" aria-hidden="true">{% icon 'trophy' %}</span>
+    <dl>
+      <div><dt>Matches played</dt><dd>{{ stats.played }}</dd></div>
+      <div><dt>Wins</dt><dd>{{ stats.wins }}</dd></div>
+      <div><dt>Losses</dt><dd>{{ stats.losses }}</dd></div>
+      <div><dt>Win %</dt><dd>{{ stats.win_percent_label }}</dd></div>
+    </dl>
+  </section>
+
+  {% if player.about %}
+  <div class="section-head"><h2>About me</h2></div>
+  <div class="card"><p>{{ player.about|linebreaksbr }}</p></div>
+  {% endif %}
+
+  <div class="section-head"><h2>Your sports</h2></div>
+  <div class="card sport-card">
+    <span class="sport-icon">{% icon 'paddle' %}</span>
+    <span class="sport-text"><strong>Pickleball</strong><span class="meta">{% if player.skill_level %}{{ player.get_skill_level_display }}{% else %}Skill level not set{% endif %}</span></span>
+  </div>
+
+  <div class="section-head"><h2>Private details</h2></div>
+  <div class="card">
+    <div class="division-line"><div><strong>Email</strong><span class="meta">{{ user.email }}</span></div></div>
+    {% if player.phone %}<div class="division-line"><div><strong>Mobile</strong><span class="meta">{{ player.phone }}</span></div></div>{% endif %}
+    <p class="helptext">Only you can see these.</p>
+  </div>
+
+  <form action="{% url 'users:logout' %}" method="post" style="margin-top:20px">
     {% csrf_token %}
-    {% include "events/partials/form_fields.html" %}
-    <input type="hidden" name="next" value="{{ next }}">
-    <button type="submit" class="btn block">Save</button>
+    <button type="submit" class="btn light block">Log out</button>
   </form>
 </div>
-<form action="{% url 'users:logout' %}" method="post" class="narrow">
-  {% csrf_token %}
-  <button type="submit" class="btn light block">Log out</button>
-</form>
 {% endblock %}

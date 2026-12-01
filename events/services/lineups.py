@@ -21,3 +21,8 @@ def refresh_entry_lineups(entry):
     for m in (Match.objects.filter(Q(a1=entry) | Q(a2=entry) | Q(b1=entry) | Q(b2=entry), status=Match.SCHEDULED)
               .select_related('a1__division', 'a2__division', 'b1__division', 'b2__division')):
         snapshot_lineup(m)
+
+
+def rename_player(user, name):
+    """Show a player's new name on their matches. Who played is the account, which never changes."""
+    MatchLineup.objects.filter(user=user).exclude(name=name).update(name=name)

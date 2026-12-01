@@ -4,7 +4,7 @@ from competition import standings as calc
 from ..models import Entry, Match
 
 
-def _left_behind(match, division, entries):
+def left_behind(match, division, entries):
     """Scramble: when someone withdraws, opponents win by default and the
     withdrawn player loses, but their partner for that match does not."""
     if not division.is_scramble or match.status != Match.FORFEIT or not match.forfeit_winner:
@@ -30,7 +30,7 @@ def results_for(division, meeting=None, stage=Match.POOL, entries=None):
         out.append(calc.MatchResult(
             m.pk, m.side_entry_ids('A'), m.side_entry_ids('B'), m.score_a, m.score_b,
             forfeit_winner=(m.forfeit_winner or None) if m.status == Match.FORFEIT else None,
-            forfeit_points=division.event.forfeit_points, no_loss=_left_behind(m, division, entries)))
+            forfeit_points=division.event.forfeit_points, no_loss=left_behind(m, division, entries)))
     return out
 
 

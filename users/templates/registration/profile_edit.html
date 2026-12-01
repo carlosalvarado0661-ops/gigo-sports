@@ -1,0 +1,44 @@
+{% extends "events/base.html" %}
+{% load pb %}
+{% block title %}Edit profile{% endblock %}
+{% block body_class %}has-savebar{% endblock %}
+{% block content %}
+<div class="profile">
+  <header class="edit-head">
+    <a class="back" href="{% url 'users:profile' %}" aria-label="Back to my profile">{% icon 'back' %}</a>
+    <h1>Edit profile</h1>
+  </header>
+
+  <form method="post" enctype="multipart/form-data" class="form" id="profile-form" data-initials="{{ player.initials }}">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {% if form.errors %}<div class="card bad" role="alert">Not saved yet. Fix the fields marked below.{% if 'new_photo' not in form.errors and form.files.new_photo %} Choose your photo again too.{% endif %}</div>{% endif %}
+
+    <div class="photo-field">
+      {% include "registration/_avatar.html" with size="xl" alt="Current profile photo" hook=True %}
+      <div class="btn-row">
+        <label class="btn light file-btn">{% if player.photo %}Replace photo{% else %}Add photo{% endif %}{{ form.new_photo }}</label>
+        {% if player.photo %}<label class="btn light check-btn">{{ form.remove_photo }}Remove photo</label>{% endif %}
+      </div>
+      <p class="helptext" id="photo-note" aria-live="polite">{{ form.new_photo.help_text }}</p>
+      {{ form.new_photo.errors }}
+    </div>
+
+    <div class="form-grid two">
+      <div class="field"><label for="{{ form.first_name.id_for_label }}">First name</label>{{ form.first_name }}{{ form.first_name.errors }}</div>
+      <div class="field"><label for="{{ form.last_name.id_for_label }}">Last name</label>{{ form.last_name }}{{ form.last_name.errors }}</div>
+      <div class="field"><label for="{{ form.country.id_for_label }}">{{ form.country.label }} <span class="opt">optional</span></label>{{ form.country }}{{ form.country.errors }}</div>
+      <div class="field"><label for="{{ form.skill_level.id_for_label }}">{{ form.skill_level.label }} <span class="opt">optional</span></label>{{ form.skill_level }}{{ form.skill_level.errors }}</div>
+    </div>
+    <div class="field"><label for="{{ form.about.id_for_label }}">{{ form.about.label }} <span class="opt">optional</span></label>{{ form.about }}{{ form.about.errors }}<span class="helptext">Up to 300 characters.</span></div>
+
+    <h2>Private details</h2>
+    <p class="helptext" style="margin-bottom:14px">Only you can see these.</p>
+    <div class="form-grid two">
+      <div class="field"><label for="{{ form.phone.id_for_label }}">{{ form.phone.label }} <span class="opt">optional</span></label>{{ form.phone }}{{ form.phone.errors }}</div>
+      <div class="field"><label for="{{ form.gender.id_for_label }}">{{ form.gender.label }} <span class="opt">optional</span></label>{{ form.gender }}{{ form.gender.errors }}</div>
+    </div>
+    <div class="savebar"><div class="wrap"><button type="submit" class="btn block">Save</button></div></div>
+  </form>
+</div>
+{% endblock %}

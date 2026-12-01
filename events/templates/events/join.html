@@ -19,7 +19,8 @@
       <input type="hidden" name="division" value="{{ preselected.pk }}">
       <div class="card">
         <strong>{{ preselected.name }}</strong>
-        <span class="meta" style="display:block">{% if preselected.is_scramble %}Scramble, individual entry{% else %}Fixed doubles with a partner{% endif %} · <span class="spots">{{ preselected.spots_label }}</span></span>
+        <span class="meta" style="display:block">{% if preselected.is_scramble %}Scramble, individual entry{% else %}Fixed doubles with a partner{% endif %}</span>
+        <p class="spots spots-big">{{ preselected.spots_label }}</p>
         {% if available|length > 1 %}<a class="text-link" style="padding-bottom:0" href="{% url 'events:join' event.slug %}?all=1">Change division</a>{% endif %}
       </div>
     {% else %}
@@ -29,7 +30,7 @@
         {% for d in available %}
           <label class="option">
             <input type="radio" name="division" value="{{ d.pk }}" data-format="{{ d.format }}" {% if form.division.value|stringformat:"s" == d.pk|stringformat:"s" %}checked{% endif %} required>
-            <span><strong>{{ d.name }}</strong><small>{% if d.is_scramble %}Scramble{% else %}Fixed doubles{% endif %} · {{ d.spots_label }}</small></span>
+            <span><strong>{{ d.name }}</strong><small>{% if d.is_scramble %}Scramble{% else %}Fixed doubles{% endif %} · <span class="spots">{{ d.spots_label }}</span></small></span>
           </label>
         {% endfor %}</div>
       </fieldset>

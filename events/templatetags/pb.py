@@ -16,6 +16,8 @@ ICONS = {
     'calendar': '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     'ticket': '<path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/>',
     'organize': '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="#fff"/><circle cx="15" cy="12" r="2" fill="#fff"/><circle cx="8" cy="18" r="2" fill="#fff"/>',
+    'pencil': '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
+    'back': '<path d="M15 5l-7 7 7 7"/>',
     'user': '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
     'paddle': '<path d="M14.5 3.5a6 6 0 0 1 4 10l-3 3a3 3 0 0 1-4.200 0l-3.800-3.800a3 3 0 0 1 0-4.200l3-3a6 6 0 0 1 4-2z"/><path d="M9 15l-5.500 5.500"/>',
     'ball': '<circle cx="12" cy="12" r="9"/><path d="M5.600 5.600a9 9 0 0 1 0 12.800M18.400 5.600a9 9 0 0 0 0 12.800"/>',

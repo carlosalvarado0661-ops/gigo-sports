@@ -1,0 +1,1 @@
+<span class="avatar {{ size }}"{% if hook %} data-avatar{% endif %}>{% if player.photo %}<img src="{% url 'users:photo' %}?v={{ player.photo_version }}" alt="{{ alt }}">{% else %}<span class="initials" aria-hidden="true">{{ player.initials }}</span>{% endif %}</span>

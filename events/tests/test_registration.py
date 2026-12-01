@@ -58,19 +58,41 @@ class JoinFlowTests(TestCase):
         url = reverse('events:join', args=[self.event.slug]) + f'?d={fixed.pk}'
         page = self.client.get(url)
         self.assertContains(page, 'Partner')
-        self.assertContains(page, '3 team spots')
+        self.assertContains(page, '3 of 3 team spots left')
         resp = self.client.post(url, {'division': fixed.pk, 'partner': ''})
         self.assertEqual(Entry.objects.filter(division=fixed).count(), 0)
         partner = make_user('kim', 'Kim')
         self.client.post(url, {'division': fixed.pk, 'partner': 'kim@test.example'})
         e = Entry.objects.get(division=fixed)
         self.assertEqual(e.player2, partner)
-        self.assertEqual(fixed.spots_label, '2 team spots')
-        self.assertEqual(self.beginner.spots_label, '4 player spots')
+        self.assertEqual(fixed.spots_label, '2 of 3 team spots left')
+        self.assertEqual(self.beginner.spots_label, '4 of 4 player spots left')
         # Once they accept, the partner cannot be registered again with someone else.
         partners.respond(partner, e.pk, True)
         with self.assertRaises(registration.RegistrationError):
             registration.register(make_user('lee'), fixed, partner='kim@test.example')
+
+    def test_spots_left_shown_wherever_a_player_can_join(self):
+        add_players(self.beginner, 3)
+        add_players(self.inter, 1, prefix='i')
+        self.client.force_login(self.player)
+        join = reverse('events:join', args=[self.event.slug])
+        for url in ('/sports/pickleball/', self.event.get_absolute_url(), join):
+            page = self.client.get(url)
+            self.assertContains(page, '1 of 4 player spots left')
+            self.assertContains(page, '3 of 4 player spots left')
+        self.assertContains(self.client.get(f'{join}?d={self.beginner.pk}'), '1 of 4 player spots left')
+        registration.register(make_user('last'), self.beginner)       # someone else takes it
+        self.assertNotContains(self.client.get('/sports/pickleball/'), '1 of 4')
+        self.assertContains(self.client.get('/sports/pickleball/'), 'Full')
+
+    def test_closed_registration_shows_who_joined_instead_of_spots(self):
+        add_players(self.beginner, 3)
+        self.event.registration_status = Event.REG_CLOSED
+        self.event.save()
+        page = self.client.get(self.event.get_absolute_url())
+        self.assertContains(page, '3 players joined')
+        self.assertNotContains(page, 'spots left')
 
     def test_last_spot_cannot_be_claimed_twice(self):
         add_players(self.beginner, 3)

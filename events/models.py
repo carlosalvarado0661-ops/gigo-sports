@@ -195,7 +195,12 @@ class Division(models.Model):
         n = self.spots_remaining
         if n == 0:
             return 'Full'
-        return f"{n} {self.unit} spot{'s' if n != 1 else ''}"
+        return f"{n} of {self.capacity} {self.unit} spot{'s' if self.capacity != 1 else ''} left"
+
+    @property
+    def joined_label(self):
+        n = self.spots_taken
+        return f"{n} {self.unit}{'s' if n != 1 else ''} joined"
 
 
 class Entry(models.Model):

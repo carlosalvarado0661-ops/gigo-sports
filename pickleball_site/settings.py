@@ -110,6 +110,9 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 
+# Uploaded profile photos. Served only through a signed-in view, never as public files.
+MEDIA_ROOT = BASE_DIR / 'media'
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Email goes to the console during local development.
