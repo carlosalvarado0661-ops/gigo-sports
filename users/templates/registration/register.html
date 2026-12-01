@@ -11,7 +11,17 @@
   <div class="card signup-card">
     <form action="{% url 'users:register' %}" method="post" class="form" data-once>
       {% csrf_token %}
+      <fieldset class="role-choice">
+        <legend>I want to</legend>
+        <label><input type="radio" name="role" value="player" {% if not organizer %}checked{% endif %}><span><strong>Play</strong><small>Join events and follow my matches</small></span></label>
+        <label><input type="radio" name="role" value="organizer" {% if organizer %}checked{% endif %}><span><strong>Organize</strong><small>Run events at my own courts</small></span></label>
+      </fieldset>
       {% include "events/partials/form_fields.html" %}
+      <div class="organizer-fields">
+        <h2>Your courts</h2>
+        <p class="helptext">The GIGO Sports team reviews each request before you can create events. You can play meanwhile.</p>
+        {% include "events/partials/form_fields.html" with form=org_form %}
+      </div>
       <input type="hidden" name="next" value="{{ next }}">
       <button type="submit" class="btn block" data-busy="Creating…">Sign up</button>
     </form>

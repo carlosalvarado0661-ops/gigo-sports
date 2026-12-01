@@ -161,6 +161,111 @@ class OrganizerAccessTests(TestCase):
         self.assertNotContains(self.client.get(reverse('users:profile')), self.start)
 
 
+class OrganizerSignupTests(TestCase):
+    URL = reverse('users:register')
+    PERSON = {'first_name': 'Nia', 'last_name': 'Cole', 'email': 'nia@test.example',
+              'password1': 'a-strong-pass-951', 'password2': 'a-strong-pass-951'}
+    COURTS = {'org-organization': 'Oak Courts Club', 'org-location': 'Waco, TX', 'org-note': ''}
+
+    def sign_up(self, role='organizer', query='', **over):
+        return self.client.post(self.URL + query, self.PERSON | self.COURTS | {'role': role} | over, follow=True)
+
+    def user(self):
+        return User.objects.filter(email='nia@test.example').first()
+
+    def checked(self, response):
+        html = response.content.decode()
+        return [v for v in ('player', 'organizer') if f'value="{v}" checked' in html]
+
+    def test_signing_up_as_organizer_waits_for_approval(self):
+        r = self.sign_up()
+        self.assertContains(r, 'waiting for approval')
+        self.assertContains(r, 'Oak Courts Club')
+        req = OrganizerRequest.objects.get()
+        self.assertEqual((req.user, req.status, req.location), (self.user(), OrganizerRequest.PENDING, 'Waco, TX'))
+        self.assertFalse(is_organizer(self.user()))
+        self.assertEqual(self.client.get(reverse('events:org_event_new')).status_code, 403)
+
+    def test_approval_then_opens_the_organize_pages(self):
+        self.sign_up()
+        organizers.decide(make_user('boss'), OrganizerRequest.objects.get().pk, approve=True)
+        self.assertEqual(self.client.get(reverse('events:org_event_new')).status_code, 200)
+
+    def test_posting_extra_fields_never_grants_access(self):
+        self.sign_up(is_organizer='on', is_superuser='on', is_staff='on', status='approved', **{'org-status': 'approved'})
+        u = self.user()
+        self.assertFalse(is_organizer(u) or u.is_staff or u.is_superuser)
+        self.assertEqual(OrganizerRequest.objects.get().status, OrganizerRequest.PENDING)
+
+    def test_player_signup_makes_no_request_even_with_court_details(self):
+        r = self.sign_up('player')
+        self.assertContains(r, 'player account is ready')
+        self.assertIsNotNone(self.user())
+        self.assertFalse(OrganizerRequest.objects.exists())
+
+    def test_signup_without_a_choice_is_a_player(self):
+        self.client.post(self.URL, self.PERSON)
+        self.assertIsNotNone(self.user())
+        self.assertFalse(OrganizerRequest.objects.exists())
+
+    def test_unknown_choice_is_a_player(self):
+        self.sign_up('admin')
+        self.assertFalse(OrganizerRequest.objects.exists())
+
+    def test_organizer_needs_club_and_location_and_no_half_account_is_left(self):
+        r = self.sign_up(**{'org-organization': ' ', 'org-location': ''})
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, 'This field is required', 2)
+        self.assertIsNone(self.user())
+        self.assertFalse(OrganizerRequest.objects.exists())
+
+    def test_mistake_keeps_the_choice_and_what_was_typed(self):
+        r = self.sign_up(password2='different-951')
+        self.assertIsNone(self.user())
+        self.assertFalse(OrganizerRequest.objects.exists())
+        self.assertEqual(self.checked(r), ['organizer'])
+        self.assertContains(r, 'value="Oak Courts Club"')
+
+    def test_page_starts_on_player_and_the_organizer_link_preselects(self):
+        self.assertEqual(self.checked(self.client.get(self.URL)), ['player'])
+        self.assertEqual(self.checked(self.client.get(self.URL + '?as=organizer')), ['organizer'])
+        self.assertEqual(self.checked(self.client.get(self.URL + '?next=' + reverse('events:org_start'))), ['organizer'])
+
+    def test_choosing_player_on_the_organizer_link_is_respected(self):
+        self.sign_up('player', '?as=organizer')
+        self.assertFalse(OrganizerRequest.objects.exists())
+
+    def test_hidden_organizer_fields_do_not_block_the_browser(self):
+        html = self.client.get(self.URL).content.decode()
+        for name in ('org-organization', 'org-location'):
+            tag = html[html.index(f'name="{name}"'):].split('>')[0]
+            self.assertNotIn('required', tag)
+
+    def test_invitation_still_returns_to_the_event(self):
+        event = make_event(make_user('director', organizer=True))
+        make_division(event)
+        url = reverse('events:join', args=[event.slug])
+        r = self.sign_up(next=url)
+        self.assertEqual(r.request['PATH_INFO'], url)
+        self.assertTrue(OrganizerRequest.objects.exists())
+
+    def test_return_link_to_another_site_is_ignored(self):
+        self.assertContains(self.sign_up(next='https://evil.example/'), 'waiting for approval')
+
+    def test_home_offers_it_to_visitors_and_players_but_not_organizers(self):
+        event = make_event(make_user('director', organizer=True))
+        home = reverse('events:sport_home', args=[event.sport.slug])
+        self.assertContains(self.client.get(home), self.URL + '?as=organizer')
+        self.client.login(username=make_user('pat').username, password=PASSWORD)
+        self.assertContains(self.client.get(home), reverse('events:org_start'))
+        self.client.login(username=event.director.username, password=PASSWORD)
+        self.assertNotContains(self.client.get(home), 'Become an organizer')
+
+    def test_signed_in_player_on_the_organizer_link_goes_to_the_request(self):
+        self.client.login(username=make_user('pat').username, password=PASSWORD)
+        self.assertRedirects(self.client.get(self.URL + '?as=organizer'), reverse('events:org_start'))
+
+
 class DemoResetTests(TestCase):
     def seed(self, *args):
         call_command('seed_demo', *args, stdout=StringIO())

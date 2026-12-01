@@ -3,9 +3,10 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import (LoginView, PasswordResetConfirmView, PasswordResetDoneView,
                                        PasswordResetView)
+from django.db import transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_safe
 
@@ -63,17 +64,40 @@ class ResetConfirmView(PasswordResetConfirmView):
 
 
 def register(request):
-    """Player signup. Returns the player to `next` (e.g. a registration) afterwards."""
+    """Signup for players and organizers. Returns to `next` (e.g. a registration) afterwards.
+
+    Choosing "organizer" only sends a request: a site admin decides.
+    """
+    from events.forms import OrganizerRequestForm
+    from events.services import organizers
+    start = reverse('events:org_start')
     nxt = safe_next(request)
+    role = request.POST.get('role') or request.GET.get('as') or ('organizer' if nxt == start else '')
+    organizer = role == 'organizer'
     if request.user.is_authenticated:
-        return redirect(nxt or 'events:home')
+        return redirect(nxt or (start if organizer else 'events:home'))
     form = SignupForm(request.POST or None)
-    if request.method == 'POST' and form.is_valid():
-        new_user = form.save()
-        login(request, new_user, backend='users.backends.EmailBackend')
-        messages.success(request, 'Welcome! Your player account is ready.')
-        return redirect(nxt or 'events:home')
-    return render(request, 'registration/register.html', {'form': form, 'next': nxt})
+    # Hidden fields must not block the browser from submitting, so the server checks them.
+    org_form = OrganizerRequestForm(request.POST if request.method == 'POST' and organizer else None,
+                                    prefix='org', use_required_attribute=False)
+    if request.method == 'POST':
+        valid = form.is_valid()
+        if organizer:
+            valid = org_form.is_valid() and valid
+        if valid:
+            with transaction.atomic():
+                new_user = form.save()
+                if organizer:
+                    organizers.ask(new_user, org_form.cleaned_data)
+            login(request, new_user, backend='users.backends.EmailBackend')
+            if organizer:
+                messages.success(request, 'Welcome! Your organizer request was sent. You can use the app as a player '
+                                          'while you wait.')
+                return redirect(nxt or start)
+            messages.success(request, 'Welcome! Your player account is ready.')
+            return redirect(nxt or 'events:home')
+    return render(request, 'registration/register.html', {
+        'form': form, 'org_form': org_form, 'organizer': organizer, 'next': nxt})
 
 
 # The three profile pages only ever use request.user: no URL or field can name

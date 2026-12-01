@@ -78,6 +78,13 @@
     </div>
     <p class="helptext">Six letters and numbers from your organizer.</p>
   </form>
+  {% if not show_organize %}
+  <div class="card">
+    <h3 class="mt0">Have courts?</h3>
+    <p>Run your own leagues and tournaments with {{ app_name }}.</p>
+    <a class="btn light" href="{% if user.is_authenticated %}{% url 'events:org_start' %}{% else %}{% url 'users:register' %}?as=organizer{% endif %}">Become an organizer</a>
+  </div>
+  {% endif %}
   {% if not user.is_authenticated %}
   <div class="card callout">
     <h3>New to {{ app_name }}?</h3>
