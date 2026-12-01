@@ -106,6 +106,19 @@ class Event(models.Model):
         return max([self.end_date or self.start_date] + [m.date for m in self.meetings.all()])
 
     @property
+    def next_meeting(self):
+        """The next date from today on, or the last one."""
+        by_date = sorted(self.meetings.all(), key=lambda m: (m.date, m.start_time))
+        day = timezone.localdate()
+        return next((m for m in by_date if m.date >= day), by_date[-1] if by_date else None)
+
+    @property
+    def more_dates(self):
+        """Dates still to come after ``next_meeting``."""
+        day = timezone.localdate()
+        return max(0, sum(m.date >= day for m in self.meetings.all()) - 1)
+
+    @property
     def has_ended(self):
         return self.last_day < timezone.localdate()
 
@@ -276,7 +289,7 @@ class Entry(models.Model):
 
     @property
     def name(self):
-        if self.team_name:
+        if self.team_name and '@' not in self.team_name:      # never show an email saved before the check
             return self.team_name
         if self.division.is_scramble:
             return display_name_for(self.player1)
@@ -425,6 +438,7 @@ class Match(models.Model):
     forfeit_winner = models.CharField(max_length=1, blank=True, choices=[('A', 'Side A'), ('B', 'Side B')])
     was_rescheduled = models.BooleanField(default=False)
     reschedule_note = models.CharField(max_length=160, blank=True)
+    cancel_note = models.CharField(max_length=120, blank=True)
     disputed = models.BooleanField(default=False)
     dispute_note = models.CharField(max_length=240, blank=True)
     score_entered_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')

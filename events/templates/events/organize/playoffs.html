@@ -32,8 +32,11 @@
   </table>
 </div>
 
+{% include "events/partials/ranking_rules.html" %}
+
 {% if tie_groups %}
   <h2>Ties the rules could not break</h2>
+  {% if tie_expired %}<div class="card warn">An earlier tie decision no longer counts because those results changed. Please decide again.</div>{% endif %}
   {% if state.qualification_tie %}<div class="card bad">This tie decides who qualifies: {{ state.qualification_tie|join:", " }}. Resolve it before publishing seeds.</div>{% endif %}
   {% if state.top_tie %}<div class="card bad">First place is tied: {{ state.top_tie|join:", " }}.</div>{% endif %}
   {% for g in tie_groups %}

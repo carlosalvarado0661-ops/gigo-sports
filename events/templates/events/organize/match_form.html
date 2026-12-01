@@ -2,20 +2,31 @@
 {% block title %}{% if adding %}Add match{% else %}Edit match{% endif %}{% endblock %}
 {% block content %}
 {% include "events/organize/_nav.html" %}
-<h1>{% if adding %}Add a {{ division.name }} match{% else %}Edit match{% endif %}</h1>
+<h1>{% if adding %}Add a {{ division.name }} match{% elif moving %}Move to {{ meeting.title }}{% else %}Edit match{% endif %}</h1>
+{% if moving %}<p><strong>{{ match }}</strong></p>{% endif %}
 <p class="muted">{{ meeting.title }} · {{ meeting.date|date:"D, M j" }}. Changes are checked for court, player and rest conflicts when you save.{% if meeting.is_published %} This meeting is published: moving a match marks it “Rescheduled” for players.{% endif %}</p>
 <form method="post" class="form card">
   {% csrf_token %}
   {{ form.non_field_errors }}
+  {% if moving %}<input type="hidden" name="to" value="{{ meeting.number }}">{% endif %}
   <div class="form-grid two">
     {% for f in form %}<p {% if f.name == 'reschedule_note' %}style="grid-column:1/-1"{% endif %}><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{{ f.errors }}</p>{% endfor %}
   </div>
   <div class="btn-row">
     <button class="btn" type="submit">Save</button>
-    <a class="btn ghost" href="{% url 'events:org_meeting' event.slug meeting.number %}#draft">Cancel</a>
+    <a class="btn ghost" href="{% url 'events:org_meeting' event.slug meeting.number %}#draft">Back</a>
   </div>
 </form>
-{% if not adding and not match.is_done %}
+{% if not adding and not moving and not match.is_done %}
+  <div class="card"><h3 class="mt0">Another date</h3>
+    <a class="btn light" href="{% url 'events:org_match_move' event.slug match.pk %}">Move to another date</a></div>
+  {% if can_cancel %}
+  <form method="post" class="form card" action="{% url 'events:org_match_cancel' event.slug match.pk %}">{% csrf_token %}
+    <h3 class="mt0">Cancel match</h3>
+    <p class="helptext">Players see it as cancelled. Nobody wins, and it does not count in the standings. You can restore it.</p>
+    <p><label for="id_note">Reason (optional, shown to players)</label><input id="id_note" name="note" maxlength="120"></p>
+    <button class="btn danger small" name="action" value="cancel">Cancel this match</button></form>
+  {% endif %}
   <form method="post" action="{% url 'events:org_match_delete' event.slug match.pk %}">{% csrf_token %}
     <button class="btn danger small" data-confirm="Remove this match from the schedule?">Remove match</button></form>
 {% endif %}

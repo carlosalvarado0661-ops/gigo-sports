@@ -1,0 +1,27 @@
+{% extends "events/base.html" %}
+{% load pb %}
+{% block title %}Move match{% endblock %}
+{% block content %}
+{% include "events/organize/_nav.html" %}
+<h1>Move to another date</h1>
+<p class="muted">{{ match }} · now {{ match.meeting.title }}, {{ match.meeting.date|date:"D, M j" }}{% if match.start_time %} at {{ match.start_time|t12 }}{% endif %}.{% if match.meeting.is_published %} Players will see it as “Rescheduled”.{% endif %}</p>
+
+<div class="section-head"><h2>A date already planned</h2></div>
+<div class="card">
+  {% for m in targets %}
+  <div class="division-line"><div><strong>{{ m.title }}</strong><span class="meta">{{ m.date|date:"D, M j" }} · {{ m.start_time|t12 }}–{{ m.end_time|t12 }}</span></div>
+    <a class="btn small light" href="{% url 'events:org_match_edit' event.slug match.pk %}?to={{ m.number }}" aria-label="Move to {{ m.title }}">Choose time</a></div>
+  {% empty %}<p class="muted">No other {% if match.meeting.is_published %}published {% endif %}date from today on.</p>{% endfor %}
+</div>
+
+<div class="section-head"><h2>A new date</h2></div>
+<form method="post" class="form card">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="form-grid three">{% for f in form %}<p><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{{ f.errors }}</p>{% endfor %}</div>
+  <div class="btn-row">
+    <button class="btn" type="submit">Move match</button>
+    <a class="btn ghost" href="{% url 'events:org_match_edit' event.slug match.pk %}">Back</a>
+  </div>
+</form>
+{% endblock %}

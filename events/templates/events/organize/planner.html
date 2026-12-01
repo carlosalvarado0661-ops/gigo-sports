@@ -166,6 +166,15 @@
     </div>
   {% endif %}
 
+  {% if grid.cancelled %}
+    <h3>Cancelled matches</h3>
+    <div class="grid two">
+    {% for m in grid.cancelled %}
+      <div>{% match_card m %}<form method="post" action="{% url 'events:org_match_cancel' event.slug m.pk %}">{% csrf_token %}<button class="btn small light" name="action" value="restore">Restore</button></form></div>
+    {% endfor %}
+    </div>
+  {% endif %}
+
   {% if match_count %}
   <div class="court-grid">
     <table>

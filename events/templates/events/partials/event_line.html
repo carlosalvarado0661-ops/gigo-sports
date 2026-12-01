@@ -3,6 +3,7 @@
     <div>
       <h3>{{ e.name }}</h3>
       <div class="meta">{{ e.start_date|date:"M j" }}{% if e.end_date and e.end_date != e.start_date %}–{{ e.end_date|date:"M j" }}{% endif %} · {{ e.venue }} · {% if e.is_league %}League{% else %}Tournament{% endif %}</div>
+      {% with m=e.next_meeting %}{% if m and e.status != 'completed' and not e.has_ended %}<div class="meta">{% if e.is_league %}Next: {{ m.title }} · {% endif %}{{ m.date|date:"D, M j" }}, {{ m.start_time|date:"g:i A" }}–{{ m.end_time|date:"g:i A" }}{% if e.more_dates %} · {{ e.more_dates }} more date{{ e.more_dates|pluralize }}{% endif %}</div>{% endif %}{% endwith %}
     </div>
     <div class="chips mt0">
       {% if e.status == 'live' %}<span class="chip live">Live</span>{% endif %}
@@ -10,4 +11,10 @@
       {% if e.is_registration_open %}<span class="chip ok">Registration open</span>{% elif e.status != 'completed' %}<span class="chip">Registration closed</span>{% endif %}
     </div>
   </div>
+  {% for d in e.divisions.all %}
+  <div class="division-line">
+    <div><strong>{{ d.name }}</strong> <span class="meta">{% if d.is_scramble %}Scramble{% else %}Fixed doubles{% endif %}</span></div>
+    <span class="spots {% if not e.is_registration_open or not d.spots_remaining %}full{% endif %}">{% if e.is_registration_open %}{{ d.spots_label }}{% else %}{{ d.joined_label }}{% endif %}</span>
+  </div>
+  {% endfor %}
 </a>

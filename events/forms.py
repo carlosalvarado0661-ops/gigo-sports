@@ -175,12 +175,12 @@ class MatchEditForm(forms.ModelForm):
         labels = {'a1': 'Side A', 'a2': 'Side A partner', 'b1': 'Side B', 'b2': 'Side B partner',
                   'reschedule_note': 'Reschedule note (shown to players)'}
 
-    def __init__(self, *args, meeting=None, division=None, **kwargs):
+    def __init__(self, *args, meeting=None, division=None, moving=False, **kwargs):
         super().__init__(*args, **kwargs)
-        meeting = meeting or self.instance.meeting
+        meeting = self.meeting = meeting or self.instance.meeting
         division = division or self.instance.division
         times = [(s, t.strftime('%I:%M %p').lstrip('0')) for s, t in enumerate(meeting.slot_times())]
-        last = self.instance.slot_index
+        last = None if moving else self.instance.slot_index
         if last is not None and last >= len(times):
             times.append((last, meeting.slot_time(last).strftime('%I:%M %p').lstrip('0') + ' (outside window)'))
         self.fields['slot_index'].choices = [('', '— Unscheduled —')] + times
@@ -199,7 +199,14 @@ class MatchEditForm(forms.ModelForm):
             self.fields['a1'].label, self.fields['a2'].label = 'Side A player', 'Side A partner'
             self.fields['b1'].label, self.fields['b2'].label = 'Side B player', 'Side B partner'
         for f in ('a1', 'b1'):
-            self.fields[f].required = True
+            # Later playoff rounds wait for their winners, so an empty side may stay empty.
+            self.fields[f].required = self.instance.stage == Match.POOL or bool(getattr(self.instance, f + '_id'))
+        if moving:      # only the time and court change
+            for f in ('a1', 'a2', 'b1', 'b2'):
+                self.fields.pop(f, None)
+            for f in ('slot_index', 'court'):
+                self.initial[f] = None
+                self.fields[f].required = True
 
     def clean(self):
         data = super().clean()
@@ -208,7 +215,26 @@ class MatchEditForm(forms.ModelForm):
             raise forms.ValidationError('The same team or player appears twice in this match.')
         if (data.get('slot_index') is None) != (data.get('court') is None):
             raise forms.ValidationError('Choose both a time and a court, or neither.')
+        if self.instance.stage == Match.PLAYOFF and data.get('slot_index') is not None:
+            self._check_round_order((self.meeting.date, self.meeting.slot_time(data['slot_index'])))
         return data
+
+    def _check_round_order(self, when):
+        me = self.instance
+        for o in (Match.objects.filter(division_id=me.division_id, stage=Match.PLAYOFF, slot_index__isnull=False,
+                                       meeting__isnull=False).exclude(pk=me.pk).select_related('meeting')):
+            gap = me.playoff_round - o.playoff_round
+            other = (o.meeting.date, o.start_time)
+            if gap > 0 and o.bracket_position >> gap == me.bracket_position and other >= when:
+                raise forms.ValidationError('This must be after the match that decides who plays in it.')
+            if gap < 0 and me.bracket_position >> -gap == o.bracket_position and other <= when:
+                raise forms.ValidationError('This must be before the next playoff round.')
+
+
+class NewDateForm(forms.Form):
+    date = forms.DateField(widget=DATE)
+    start_time = forms.TimeField(widget=TIME, label='Start time')
+    court = forms.IntegerField(min_value=1, initial=1)
 
 
 class JoinForm(forms.Form):

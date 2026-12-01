@@ -543,7 +543,10 @@ def meeting_grid(meeting, include_unpublished=True):
     while rows and not rows[-1]['matches'] and not rows[-1]['in_window']:
         rows.pop()
     unplaced = by_slot.get(None, [])
-    return {'rows': rows, 'unplaced': unplaced, 'courts': list(range(1, meeting.courts + 1))}
+    cancelled = list(Match.objects.filter(meeting=meeting, status=Match.CANCELLED)
+                     .select_related('a1', 'a2', 'b1', 'b2', 'division').prefetch_related('lineup')
+                     .order_by('slot_index', 'court', 'pk'))
+    return {'rows': rows, 'unplaced': unplaced, 'cancelled': cancelled, 'courts': list(range(1, meeting.courts + 1))}
 
 
 def current_round(meeting):

@@ -53,12 +53,21 @@ def resolve_partner(text):
     return None, text[:80]
 
 
+def clean_team_name(text):
+    """Team names are public, so an email address is refused."""
+    text = ' '.join((text or '').split())[:80]
+    if '@' in text:
+        raise RegistrationError('Use a team name, not an email address. Team names are shown publicly.')
+    return text
+
+
 def register(user, division, partner='', team_name='', by_staff=False):
     """Register ``user`` in ``division``. Returns (entry, created).
 
     Re-submitting returns the existing entry instead of creating a second one.
     """
     event = division.event
+    team_name = clean_team_name(team_name)
     if not by_staff and not event.is_registration_open:
         raise RegistrationError('Registration is closed for this event.')
 
@@ -84,7 +93,7 @@ def register(user, division, partner='', team_name='', by_staff=False):
             if free is None:
                 raise DivisionFull(f'Sorry — {division.name} is full.')
             entry = Entry.objects.create(division=division, player1=user, player2=partner_user,
-                                         player2_name=partner_name, team_name=team_name[:80], spot=free,
+                                         player2_name=partner_name, team_name=team_name, spot=free,
                                          partner_status=(Entry.PENDING if partner_user and not by_staff
                                                          else Entry.CONFIRMED))
             release_invites(user, division)

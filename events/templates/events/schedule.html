@@ -23,6 +23,10 @@
   {% empty %}
     <p class="muted">No matches yet.</p>
   {% endfor %}
+  {% if grid.cancelled %}
+    <div class="section-head" style="margin:24px 0 10px"><h2>Cancelled</h2></div>
+    <div class="grid two">{% for m in grid.cancelled %}{% match_card m show_division=event.has_multiple_divisions %}{% endfor %}</div>
+  {% endif %}
   {% if grid.unplaced and can_manage %}
     <h2>Unscheduled</h2>
     {% for m in grid.unplaced %}{% match_card m %}{% endfor %}

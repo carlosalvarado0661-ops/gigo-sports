@@ -1,4 +1,4 @@
-{% load pb %}<div class="match {% if m.is_done %}done{% endif %} {% if m.slot_index is None and not m.is_done %}unplaced{% endif %}">
+{% load pb %}<div class="match {% if m.is_done %}done{% endif %}{% if m.status == 'cancelled' %}cancelled{% elif m.slot_index is None and not m.is_done %} unplaced{% endif %}">
   {% if show_meta %}
   <div class="meta">
     {% if m.slot_index is not None %}{% if show_time %}<strong>{{ m.start_time|t12 }}</strong>{% endif %}<span>Court {{ m.court }}</span>{% else %}<span class="chip bad">Unscheduled</span>{% endif %}
@@ -19,10 +19,10 @@
   {% if m.status == 'forfeit' or m.status == 'cancelled' or m.was_rescheduled or m.disputed or show_score_link %}
   <div class="tags chips">
     {% if m.status == 'forfeit' %}<span class="chip warn">Forfeit</span>{% endif %}
-    {% if m.status == 'cancelled' %}<span class="chip">Cancelled</span>{% endif %}
-    {% if m.was_rescheduled %}<span class="chip scope">Rescheduled{% if m.reschedule_note %}: {{ m.reschedule_note }}{% endif %}</span>{% endif %}
+    {% if m.status == 'cancelled' %}<span class="chip warn">Cancelled{% if m.cancel_note %}: {{ m.cancel_note }}{% endif %}</span>{% endif %}
+    {% if m.was_rescheduled and m.status != 'cancelled' %}<span class="chip scope">Rescheduled{% if m.reschedule_note %}: {{ m.reschedule_note }}{% endif %}</span>{% endif %}
     {% if m.disputed %}<span class="chip bad">Disputed</span>{% endif %}
-    {% if show_score_link %}<a class="btn small {% if m.is_done %}light{% endif %}" href="{% url 'events:match_score' m.pk %}?next={{ request.get_full_path|urlencode }}">{% if m.is_done %}{{ done_label }}{% else %}Enter score{% endif %}</a>{% endif %}
+    {% if show_score_link and m.status != 'cancelled' %}<a class="btn small {% if m.is_done %}light{% endif %}" href="{% url 'events:match_score' m.pk %}?next={{ request.get_full_path|urlencode }}">{% if m.is_done %}{{ done_label }}{% else %}Enter score{% endif %}</a>{% endif %}
   </div>
   {% endif %}
 </div>

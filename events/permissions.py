@@ -97,6 +97,8 @@ def can_submit_score(user, match):
     event = match.event
     if not user.is_authenticated:
         return False, 'Sign in to enter scores.'
+    if match.status == Match.CANCELLED:
+        return False, 'This match was cancelled.'
     if can_staff_score(user, match):
         return True, ''
     if not match_is_public(match):

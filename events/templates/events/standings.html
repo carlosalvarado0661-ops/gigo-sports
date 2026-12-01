@@ -27,7 +27,7 @@
         {% for r in rows %}
           <tr class="{% if r.entry and not r.entry.is_active %}withdrawn{% endif %}{% if division.playoff_size and forloop.counter == division.playoff_size %} cut{% endif %}">
             <td>{{ r.rank }}</td>
-            <td>{{ r.entry.name }}{% if r.unresolved %} <span class="chip warn">Tied</span>{% endif %}{% if r.entry and not r.entry.is_active %} <small>(withdrawn)</small>{% endif %}{% if r.tiebreak_note %}<br><small style="font-weight:400">{{ r.tiebreak_note }}</small>{% endif %}</td>
+            <td>{{ r.entry.name }}{% if r.unresolved %} <span class="chip warn">Tied</span>{% endif %}{% if r.entry and not r.entry.is_active %} <small>(withdrawn)</small>{% endif %}{% if r.tiebreak_note %}<br><small style="font-weight:400">Tie broken by {{ r.tiebreak_note }}</small>{% endif %}</td>
             <td class="num">{{ r.played }}</td><td class="num">{{ r.wins }}</td><td class="num">{{ r.losses }}</td>
             <td class="num">{{ r.points_for }}</td><td class="num">{{ r.points_against }}</td><td class="num">{{ r.diff|signed }}</td>
           </tr>
@@ -38,6 +38,7 @@
     </table>
   </div>
   <p class="muted"><small>Ranked by {{ basis|lower }}. MP matches played, PF points scored, PA points conceded. A forfeit counts as {{ event.forfeit_points }}–0.</small></p>
+  {% include "events/partials/ranking_rules.html" %}
 
   {% if bracket %}
     <h2>Playoff bracket</h2>

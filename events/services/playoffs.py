@@ -3,6 +3,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from competition import playoffs as calc
+from competition import standings as rules
 from competition import targets
 
 from ..models import Entry, Match
@@ -59,17 +60,29 @@ def seeding_state(division):
     }
 
 
+def _order(decision):
+    return decision['order'] if isinstance(decision, dict) else decision
+
+
+def has_expired_decision(division):
+    """A tie the director settled whose results have changed since."""
+    applied = {r.participant for r in division_standings(division) if r.tiebreak_note == 'director decision'}
+    return any(not set(_order(o)) & applied for o in division.tie_overrides)
+
+
 def resolve_tie(division, ordered_ids):
     """Store the director's order for a tied group."""
     ordered_ids = [int(i) for i in ordered_ids]
     full = next((r.tied_with for r in division_standings(division)
                  if r.unresolved and set(ordered_ids) <= set(r.tied_with)), None)
     active = {r.participant for r in _active_rows(division)}
+    rows = {r.participant: r for r in division_standings(division)}
     if full is None or len(set(ordered_ids)) != len(ordered_ids) or set(ordered_ids) & active != set(full) & active:
         raise PlayoffError('The tie has changed. Reload the page and put every tied team in order.')
     ordered_ids += [p for p in full if p not in ordered_ids]      # withdrawn teams go last
-    keep = [o for o in division.tie_overrides if not (set(o) & set(ordered_ids))]
-    division.tie_overrides = keep + [ordered_ids]
+    keep = [o for o in division.tie_overrides if not set(_order(o)) & set(ordered_ids)]
+    division.tie_overrides = keep + [{'order': ordered_ids,
+                                      'record': {str(p): rules.record(rows[p]) for p in ordered_ids}}]
     division.save(update_fields=['tie_overrides'])
 
 

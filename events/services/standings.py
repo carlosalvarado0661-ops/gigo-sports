@@ -41,7 +41,7 @@ def division_standings(division, meeting=None):
     with_results = {p for r in results for p in r.side_a + r.side_b}
     participants = [e.pk for e in entries.values() if e.is_active or e.pk in with_results]
     rows = calc.compute_standings(participants, results, basis=division.event.ranking_basis,
-                                  overrides=division.tie_overrides)
+                                  overrides=division.tie_overrides if meeting is None else None)
     for row in rows:
         row.entry = entries.get(row.participant)
         row.tied_names = [entries[p].name for p in row.tied_with if p in entries]

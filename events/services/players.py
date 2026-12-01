@@ -20,8 +20,10 @@ def user_entries(user, active_only=True):
     return qs
 
 
-def user_matches(user, event=None):
-    qs = Match.objects.filter(lineup__user=user).exclude(status=Match.CANCELLED).distinct()
+def user_matches(user, event=None, cancelled=False):
+    qs = Match.objects.filter(lineup__user=user).distinct()
+    if not cancelled:
+        qs = qs.exclude(status=Match.CANCELLED)
     if event is not None:
         qs = qs.filter(event=event)
     return qs.select_related('meeting', 'division', 'a1', 'a2', 'b1', 'b2', 'event').prefetch_related('lineup')
@@ -42,12 +44,14 @@ def next_match_info(user, event):
     if not entries:
         return None
     day = today()
-    everything = list(user_matches(user, event))
+    everything = list(user_matches(user, event, cancelled=True))
     waiting = [m for m in everything
                if m.status == Match.SCHEDULED and (m.meeting is None or m.meeting.is_published)]
     upcoming = sorted((m for m in waiting if m.meeting is None or m.meeting.date >= day), key=_sort_key)
     info = {'entries': entries, 'match': None, 'partner': [], 'opponents': [], 'message': '',
-            'overdue': len(waiting) - len(upcoming), 'byes': []}
+            'overdue': len(waiting) - len(upcoming), 'byes': [],
+            'cancelled': sorted((m for m in everything if m.status == Match.CANCELLED and m.meeting
+                                 and m.meeting.is_published and m.meeting.date >= day), key=_sort_key)}
     playing_in = {m.meeting_id for m in everything}
     divisions = {e.division_id for e in entries}
     for meeting in event.meetings.filter(status=Meeting.PUBLISHED, date__gte=day).order_by('date', 'number'):
@@ -127,12 +131,10 @@ def open_for_registration(sport):
     qs = (Event.objects.filter(sport=sport, visibility=Event.VIS_PUBLIC, registration_status=Event.REG_OPEN,
                                status__in=[Event.STATUS_UPCOMING, Event.STATUS_LIVE])
           .order_by('start_date', 'name').prefetch_related('divisions', 'meetings'))
-    day = today()
     for event in qs:
         if not event.is_registration_open:      # its last day has passed
             continue
-        by_date = sorted(event.meetings.all(), key=lambda m: (m.date, m.start_time))
-        first = next((m for m in by_date if m.date >= day), by_date[-1] if by_date else None)
+        first = event.next_meeting
         divisions = list(event.divisions.all())
         groups.setdefault(event.start_date, []).append({'event': event, 'divisions': divisions,
                                                         'first_meeting': first})

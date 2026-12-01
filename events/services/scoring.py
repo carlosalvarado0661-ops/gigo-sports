@@ -20,8 +20,15 @@ def _state(m):
     return m.status
 
 
+def _refuse_cancelled(match):
+    if match.status == Match.CANCELLED:
+        raise ScoreError('This match was cancelled. Restore it first.')
+
+
 @transaction.atomic
 def record_score(match, user, score_a, score_b):
+    if can_staff_score(user, match):
+        _refuse_cancelled(match)
     allowed, reason = can_submit_score(user, match)
     if not allowed:
         raise PermissionDenied(reason)
@@ -61,6 +68,7 @@ def record_score(match, user, score_a, score_b):
 def record_forfeit(match, user, winner_side, note=''):
     if not can_staff_score(user, match):
         raise PermissionDenied('Only staff can record a forfeit.')
+    _refuse_cancelled(match)
     if winner_side not in ('A', 'B'):
         raise ScoreError('Choose which side wins by forfeit.')
     try:
@@ -103,6 +111,7 @@ def _default_next_opponent(match, user):
 def clear_result(match, user):
     if not can_staff_score(user, match):
         raise PermissionDenied('Only staff can clear a result.')
+    _refuse_cancelled(match)
     nxt, _ = playoffs.next_match(match)
     if nxt and nxt.is_done:
         raise ScoreError('The next playoff round has been played; clear that result first.')

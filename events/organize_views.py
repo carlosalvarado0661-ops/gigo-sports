@@ -13,11 +13,13 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from .forms import (DivisionForm, EventForm, MatchEditForm, MeetingForm, OrganizerRequestForm, PlanForm, RequestedPairingForm,
+from competition.standings import ranking_rules
+
+from .forms import (DivisionForm, EventForm, MatchEditForm, MeetingForm, NewDateForm, OrganizerRequestForm, PlanForm, RequestedPairingForm,
                     ScoreForm, StaffEntryForm, StaffForm, SubstituteForm)
 from .models import Division, Entry, Event, EventRole, Match, Meeting, MeetingPlan, RequestedPairing, ScoreAudit
 from .permissions import can_change_staff, can_manage, is_organizer, manager_required, roles_for, scorekeeper_required
-from .services import organizers, playoffs, proposals, registration, review, roster, scheduling
+from .services import match_changes, organizers, playoffs, proposals, registration, review, roster, scheduling
 from .services.dates import focus_meeting, today
 from .services.lineups import snapshot_lineup
 from .services.scheduling import fmt_time
@@ -517,35 +519,91 @@ def match_edit(request, event, match_id):
     if match.is_done and request.method == 'POST':
         messages.error(request, 'Completed matches cannot be moved or re-paired. Clear the result first.')
         return redirect('events:org_meeting', slug=event.slug, number=match.meeting.number)
-    before = (match.slot_index, match.court)
-    form = MatchEditForm(request.POST or None, instance=match)
+    if match.status == Match.CANCELLED:
+        messages.error(request, 'This match is cancelled. Restore it first.')
+        return redirect('events:org_meeting', slug=event.slug, number=match.meeting.number)
+    old, before = match.meeting, (match.slot_index, match.court, match.start_time)
+    old_note, target = match.reschedule_note, match.meeting
+    moving = request.GET.get('to') or request.POST.get('to')
+    if moving:
+        target = get_object_or_404(match_changes.move_targets(match), number=_int_or_none(moving))
+    form = MatchEditForm(request.POST or None, instance=match, meeting=target, moving=bool(moving))
+
+    def page():
+        return render(request, 'events/organize/match_form.html', {
+            'event': event, 'form': form, 'match': Match.objects.get(pk=match_id), 'meeting': target,
+            'moving': bool(moving), 'can_cancel': match.stage == Match.POOL})
     if request.method == 'POST' and form.is_valid():
         m = form.save(commit=False)
-        m.start_time = m.meeting.slot_time(m.slot_index) if m.slot_index is not None else None
-        if match.meeting.is_published and before != (m.slot_index, m.court) and before[0] is not None:
-            m.was_rescheduled = True
-            if not m.reschedule_note:
-                m.reschedule_note = f'Moved from {fmt_time(match.meeting.slot_time(before[0]))} court {before[1]}'
+        slot, court, typed = m.slot_index, m.court, m.reschedule_note
+        m.slot_index, m.court, m.start_time = before
+        m.meeting = target
+        scheduling.move_match(m, old, target, slot, court)
+        if typed != old_note:
+            m.reschedule_note = typed
         try:
-            with scheduling.guard_published(m.meeting):
+            with scheduling.guard_published(target):
                 m.save()
                 snapshot_lineup(m)
-                ScoreAudit.objects.create(match=m, user=request.user, action='edited',
-                                          old_value=f'slot {before[0]} court {before[1]}',
-                                          new_value=f'slot {m.slot_index} court {m.court}')
+                ScoreAudit.objects.create(match=m, user=request.user, action='moved' if moving else 'edited',
+                                          old_value=f'{old.title} slot {before[0]} court {before[1]}'[:60],
+                                          new_value=f'{target.title} slot {slot} court {court}'[:60])
         except scheduling.ScheduleConflict as exc:
             form.add_error(None, f'Not saved, because players can already see this schedule: {exc}.')
-            return render(request, 'events/organize/match_form.html', {
-                'event': event, 'form': form, 'match': match, 'meeting': match.meeting})
-        conflicts = [c for c in scheduling.meeting_conflicts(m.meeting) if m.pk in c['match_ids'] and c['hard']]
+            return page()
+        conflicts = [c for c in scheduling.meeting_conflicts(target) if m.pk in c['match_ids'] and c['hard']]
         if conflicts:
             messages.warning(request, 'Saved, but this creates a conflict: ' + '; '.join(
                 f"{c['detail']} at {c['time']}" for c in conflicts))
         else:
-            messages.success(request, 'Match updated.')
-        return redirect(reverse('events:org_meeting', args=[event.slug, m.meeting.number]) + '#draft')
-    return render(request, 'events/organize/match_form.html', {'event': event, 'form': form, 'match': match,
-                                                                'meeting': match.meeting})
+            messages.success(request, f'Match moved to {target.title}.' if moving else 'Match updated.')
+        if moving:
+            messages.info(request, f'{old.title} now has one match fewer. Generating {old.title} again would replace it.')
+        return redirect(reverse('events:org_meeting', args=[event.slug, target.number]) + '#draft')
+    return page()
+
+
+@manager_required
+def match_move(request, event, match_id):
+    match = get_object_or_404(Match.objects.select_related('meeting', 'event'), pk=match_id, event=event)
+    try:
+        match_changes.check_open(match)
+    except match_changes.ChangeError as exc:
+        messages.error(request, str(exc))
+        return redirect('events:org_event', slug=event.slug)
+    form = NewDateForm(request.POST or None, initial={'start_time': match.meeting.start_time})
+    if request.method == 'POST' and form.is_valid():
+        try:
+            meeting = match_changes.move_to_new_date(match, user=request.user, **form.cleaned_data)
+        except match_changes.ChangeError as exc:
+            form.add_error(None, str(exc))
+        else:
+            messages.success(request, f'Match moved to {meeting.title}.')
+            return redirect(reverse('events:org_meeting', args=[event.slug, meeting.number]) + '#draft')
+    return render(request, 'events/organize/match_move.html', {
+        'event': event, 'match': match, 'form': form, 'targets': match_changes.move_targets(match)})
+
+
+@require_POST
+@manager_required
+def match_cancel(request, event, match_id):
+    match = get_object_or_404(Match, pk=match_id, event=event)
+    try:
+        if request.POST.get('action') == 'restore':
+            kept = match_changes.restore(match, request.user)
+            if kept:
+                messages.success(request, 'Match restored.')
+            else:
+                messages.warning(request, 'Match restored, but its old time is taken. Give it a new time.')
+        else:
+            match_changes.cancel(match, request.user, request.POST.get('note', ''))
+            messages.success(request, 'Match cancelled. Players see it as cancelled.' if match.meeting.is_published
+                             else 'Match cancelled.')
+    except match_changes.ChangeError as exc:
+        messages.error(request, str(exc))
+    if match.meeting is None:
+        return redirect('events:org_event', slug=event.slug)
+    return redirect(reverse('events:org_meeting', args=[event.slug, match.meeting.number]) + '#draft')
 
 
 @manager_required
@@ -676,5 +734,7 @@ def playoffs_view(request, event, division_id):
                                'rank': r.rank})
     return render(request, 'events/organize/playoffs.html', {
         'event': event, 'division': division, 'state': state, 'bracket': bracket, 'tie_groups': tie_groups,
+        'rules': ranking_rules(event.ranking_basis, not division.is_scramble),
+        'tie_expired': playoffs.has_expired_decision(division),
         'stale': playoffs.stale_reason(division), 'bracket_played': any(m.is_done for m in bracket),
     })

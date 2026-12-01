@@ -11,6 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from competition.standings import ranking_rules
 from users.views import safe_next
 
 from . import sports
@@ -64,7 +65,7 @@ def public_events(request):
             Q(divisions__entries__player1=request.user) | Q(divisions__entries__player2=request.user))
         visible = (visible | mine.exclude(status=Event.STATUS_DRAFT)).distinct()
     by_status = {s: [] for s in ('live', 'upcoming', 'completed')}
-    for e in visible.filter(sport=sport).order_by('start_date', 'name').prefetch_related('meetings'):
+    for e in visible.filter(sport=sport).order_by('start_date', 'name').prefetch_related('meetings', 'divisions'):
         past = e.has_ended and not e.is_live_now
         by_status['completed' if past else e.status].append(e)
     return render(request, 'events/public_events.html', {'by_status': by_status})
@@ -170,6 +171,7 @@ def event_standings(request, slug):
         'event': event, 'divisions': divisions, 'division': division, 'rows': rows,
         'published': published, 'scope': scope, 'meeting': meeting, 'bracket': bracket,
         'basis': event.get_ranking_basis_display(),
+        'rules': ranking_rules(event.ranking_basis, not division.is_scramble),
     })
 
 
@@ -239,15 +241,16 @@ def event_me(request, slug):
     if info is None:
         messages.info(request, "You haven't joined this event yet.")
         return redirect(event)
-    all_matches = sorted(players.user_matches(request.user, event), key=players._sort_key)
+    all_matches = sorted(players.user_matches(request.user, event, cancelled=True), key=players._sort_key)
     visible = [m for m in all_matches if m.meeting is None or m.meeting.is_published]
+    hidden = [m for m in all_matches if m not in visible and m.status != Match.CANCELLED]
     byes = {}
     for m in visible:
-        if m.meeting and m.meeting.pk not in byes:
+        if m.meeting and m.status != Match.CANCELLED and m.meeting.pk not in byes:
             byes[m.meeting.pk] = (m.meeting, players.meeting_byes(request.user, m.meeting))
     return render(request, 'events/me.html', {
         'event': event, 'info': info, 'matches': visible, 'byes': list(byes.values()),
-        'hidden_count': len(all_matches) - len(visible),
+        'hidden_count': len(hidden),
         'invite_url': invite_url(request, event),
     })
 

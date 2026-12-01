@@ -21,7 +21,8 @@ The director picks one official basis per event (Settings → *Official ranking 
   If that tie decides who qualifies for a playoff (or who wins a division that
   finishes on the leaderboard), the director **must** order the tied entries on
   the division's *Standings & playoffs* page before seeds can be published.
-  That order is recorded as a "director decision".
+  That order is recorded as a "director decision". It stops counting as soon as a
+  tied team's results change, and the director is asked again. Weekly tables do not use it.
 * The ranking basis locks once playoff seeds are published.
 * Code: `competition/standings.py`.
 
@@ -31,6 +32,13 @@ The director picks one official basis per event (Settings → *Official ranking 
   round-robin/league match in the event. Playoff matches are not in either table.
 * Standings are recomputed from the current scores every time, so correcting a
   score replaces the old result; it is never counted twice.
+
+## Cancelled and moved matches
+
+* A cancelled match has no winner and counts nowhere. Playoff matches cannot be
+  cancelled; record a forfeit instead.
+* A match can move to another date of the event or to a new make-up date. A match
+  players can already see only moves to a date they can see.
 
 ## Scores
 

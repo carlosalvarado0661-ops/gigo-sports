@@ -125,7 +125,8 @@ addresses are fictional (`@example.com`).
    - Matches that cannot fit are kept as **Unscheduled**, never dropped.
    - The report names the constraint and suggests a concrete fix, e.g.
      "Extend the end time to 9:00 PM", "Use 2 courts", or "Reduce rest to 0 minutes".
-4. **Edit** any match: move its time or court, re-pair it, or add or remove matches.
+4. **Edit** any match: move its time, court or date, re-pair it, cancel or restore it,
+   or add or remove matches.
    In a published week, an edit that would double-book someone or a court is refused.
 5. **Publish** one week at a time. Publishing is blocked while there are overlaps
    or unscheduled matches. Checks cover every meeting of the event on that day.
