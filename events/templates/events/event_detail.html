@@ -56,6 +56,7 @@
   <div class="section-head"><h2>About</h2></div>
   <div class="card">
     <p><strong>{{ event.venue }}</strong>{% if event.address %}<br><span class="muted">{{ event.address }}</span>{% endif %}</p>
+    {% include "events/partials/directions.html" %}
     <p class="muted">{{ event.start_date|date:"D, M j, Y" }}{% if event.end_date and event.end_date != event.start_date %} to {{ event.end_date|date:"D, M j" }}{% endif %}</p>
     {% if event.description %}<p>{{ event.description|linebreaksbr }}</p>{% endif %}
   </div>

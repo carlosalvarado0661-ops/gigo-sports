@@ -103,6 +103,11 @@ class Event(models.Model):
         return self.registration_status == self.REG_OPEN and self.status in (self.STATUS_UPCOMING,
                                                                              self.STATUS_LIVE)
 
+    @property
+    def map_query(self):
+        """What map apps search for: the address when there is one, otherwise the venue."""
+        return self.address or self.venue
+
     @cached_property
     def has_multiple_divisions(self):
         return self.divisions.count() > 1

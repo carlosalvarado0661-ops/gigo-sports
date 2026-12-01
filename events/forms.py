@@ -17,6 +17,7 @@ class EventForm(forms.ModelForm):
         labels = {'registration_status': 'Registration', 'status': 'Event status',
                   'ranking_basis': 'Official ranking basis (whole event)',
                   'player_scoring': 'Players may enter scores for their own matches'}
+        help_texts = {'address': 'Street, city and state, so map directions work.'}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

@@ -1,0 +1,10 @@
+{% with q=event.map_query|urlencode:"" %}
+<div class="directions" role="group" aria-label="Directions to {{ event.venue }}">
+  <span class="kicker">Open directions in</span>
+  <div class="btn-row">
+    <a class="btn small light" href="https://www.google.com/maps/search/?api=1&amp;query={{ q }}" target="_blank" rel="noopener noreferrer">Google Maps</a>
+    <a class="btn small light" href="https://maps.apple.com/?q={{ q }}" target="_blank" rel="noopener noreferrer">Apple Maps</a>
+    <a class="btn small light" href="https://waze.com/ul?q={{ q }}&amp;navigate=yes" target="_blank" rel="noopener noreferrer">Waze</a>
+  </div>
+</div>
+{% endwith %}

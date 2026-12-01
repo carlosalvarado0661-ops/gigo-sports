@@ -131,10 +131,11 @@ class Command(BaseCommand):
 
         # 2. Scramble with one spot left (Pat can join → 8 players → full rotation) ----
         scramble = Event.objects.create(
-            name='Saturday Scramble Social', kind=Event.KIND_TOURNAMENT, venue='Northside Rec Center',
-            address='12 Elm St', start_date=date(2026, 11, 28), status=Event.STATUS_UPCOMING,
+            name='Saturday Scramble Social', kind=Event.KIND_TOURNAMENT, venue='McLane Student Life Center',
+            address='209 Speight Ave, Waco, TX 76706', start_date=date(2026, 11, 28), status=Event.STATUS_UPCOMING,
             registration_status=Event.REG_OPEN, director=director,
-            description='Rotate partners every round: with 8 players everyone partners everyone exactly once.')
+            description='Rotate partners every round: with 8 players everyone partners everyone exactly once. '
+                        'Fictional demo event, not run by the venue.')
         sdiv = Division.objects.create(event=scramble, level='beginner', category='mixed',
                                        format=Division.SCRAMBLE, capacity=8)
         for player in p[12:19]:

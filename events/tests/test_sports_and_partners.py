@@ -208,3 +208,34 @@ class ReturnLinkAndPrivateAccessTests(TestCase):
         roster.withdraw(self.teams[0], self.director)
         self.client.force_login(self.teams[0].player1)
         self.assertEqual(self.client.get(reverse('events:standings', args=[self.event.slug])).status_code, 200)
+
+
+class HomeOrderAndDirectionsTests(TestCase):
+    def setUp(self):
+        self.director = make_user('director', organizer=True)
+
+    def test_open_registration_comes_before_live(self):
+        make_event(self.director, name='Live League', status=Event.STATUS_LIVE, registration_status=Event.REG_CLOSED)
+        joined = make_event(self.director, name='Joined Already', registration_status=Event.REG_CLOSED)
+        player = make_user('joined')
+        registration.register(player, make_division(joined, fmt=Division.SCRAMBLE), by_staff=True)
+        make_event(self.director, name='Open Night')
+        self.client.force_login(player)
+        html = self.client.get('/sports/pickleball/').content.decode()
+        self.assertLess(html.index('Open Night'), html.index('Joined Already'))
+        self.assertLess(html.index('Joined Already'), html.index('Live League'))
+        self.assertLess(html.index('Open for registration'), html.index('Live now'))
+        self.assertLess(html.index('Open Night'), html.index('Live League'))
+
+    def test_about_links_to_map_apps_with_the_address(self):
+        event = make_event(self.director, venue='Campus Courts', address='209 Speight Ave, Waco, TX 76706 & "gate"')
+        page = self.client.get(event.get_absolute_url())
+        q = '209%20Speight%20Ave%2C%20Waco%2C%20TX%2076706%20%26%20%22gate%22'
+        for link in (f'https://www.google.com/maps/search/?api=1&amp;query={q}', f'https://maps.apple.com/?q={q}',
+                     f'https://waze.com/ul?q={q}&amp;navigate=yes'):
+            self.assertContains(page, link)
+        self.assertContains(page, 'rel="noopener noreferrer"', count=3)   # the event link is not passed on
+
+    def test_directions_use_the_venue_when_there_is_no_address(self):
+        event = make_event(self.director, venue='Riverside Park Courts')
+        self.assertContains(self.client.get(event.get_absolute_url()), 'maps.apple.com/?q=Riverside%20Park%20Courts')

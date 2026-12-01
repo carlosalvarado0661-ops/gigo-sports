@@ -125,7 +125,7 @@ p.warn { color: var(--warn); }
 .grid { display: grid; gap: 12px; }
 .grid .card, .grid .match + .match { margin: 0; }
 .section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; margin: 32px 0 12px; }
-.section-head:first-child, section:first-child > .section-head { margin-top: 0; }
+main > .section-head:first-child, section:first-child > .section-head, .chips + section > .section-head { margin-top: 0; }
 .section-head h1, .section-head h2 { margin: 0; }
 .section-head > a:not(.btn) { font-size: .9375rem; font-weight: 500; text-decoration: none; padding: 8px 0; }
 .kicker { font-size: .875rem; font-weight: 600; color: var(--muted); margin: 0 0 8px; display: block; }
@@ -135,6 +135,10 @@ p.warn { color: var(--warn); }
 .page-head p { margin: 2px 0 0; color: var(--muted); }
 section + .columns { margin-top: 32px; }
 .columns > aside { margin-top: 32px; }
+
+.directions { margin: 12px 0 18px; }
+.directions .btn-row { display: grid; grid-template-columns: repeat(3, 1fr); }
+.directions .btn { padding-inline: 4px; font-size: .875rem; }
 
 /* ---------- Status labels ---------- */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
