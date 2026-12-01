@@ -1,0 +1,8 @@
+{% autoescape off %}Someone asked to reset the GIGO Sports password for this email.
+
+Choose a new password here. The link works once, for one hour:
+
+{{ protocol }}://{{ domain }}{% url 'users:reset_confirm' uidb64=uid token=token %}
+
+If this was not you, ignore this email. Your password stays the same.
+{% endautoescape %}

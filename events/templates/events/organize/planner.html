@@ -17,6 +17,8 @@
 
 <form method="post" id="planner-form" class="planner" data-analyze="{% url 'events:org_meeting_analyze' event.slug meeting.number %}">
   {% csrf_token %}
+  {# Pressing Enter in a field saves; without this it would press "Add pairing". #}
+  <button type="submit" name="then" value="save" class="default-submit" tabindex="-1" aria-hidden="true">Save settings</button>
   <div>
     <fieldset>
       <legend>When and where</legend>
@@ -37,6 +39,7 @@
           <p><label for="{{ row.form.matches_per_entry.id_for_label }}">{{ row.form.matches_per_entry.label }}</label>{{ row.form.matches_per_entry }}<span class="helptext">e.g. “everyone plays twice”</span>{{ row.form.matches_per_entry.errors }}</p>
           <p><label for="{{ row.form.total_matches.id_for_label }}">{{ row.form.total_matches.label }}</label>{{ row.form.total_matches }}<span class="helptext">Optional — enter either or both</span>{{ row.form.total_matches.errors }}</p>
           <p id="choice-row-{{ row.plan.pk }}" class="span-all {% if not row.analysis.target.choices and not row.plan.target_choice %}hide{% endif %}"><label for="{{ row.form.target_choice.id_for_label }}">{{ row.form.target_choice.label }}</label>{{ row.form.target_choice }}</p>
+          {{ row.form.choice_picked }}
           <p class="span-all"><label for="{{ row.form.rematch_policy.id_for_label }}">{{ row.form.rematch_policy.label }}</label>{{ row.form.rematch_policy }}
             <span class="helptext">“Two matches per {{ row.plan.division.unit }}” sets how many; “Every opponent twice” sets who. Avoiding rematches across the league looks at earlier weeks.</span></p>
         </div>
@@ -49,12 +52,12 @@
           <summary>Requested pairings ({{ row.requested|length }})</summary>
           {% for rp in row.requested %}
             <div class="division-line"><span>{{ rp.entry_a.name }} vs {{ rp.entry_b.name }}</span>
-              <button class="btn small light" type="submit" form="rm-rp{{ rp.pk }}">Remove</button></div>
+              <button class="btn small light" type="submit" name="then" value="unpair-{{ rp.pk }}" formaction="#plan{{ row.plan.pk }}" formnovalidate aria-label="Remove {{ rp }}">Remove</button></div>
           {% endfor %}
           <div class="form-grid three" style="margin-top:8px;align-items:end">
             <p><label for="{{ row.pair_form.entry_a.id_for_label }}">{{ row.pair_form.entry_a.label }}</label>{{ row.pair_form.entry_a }}</p>
             <p><label for="{{ row.pair_form.entry_b.id_for_label }}">{{ row.pair_form.entry_b.label }}</label>{{ row.pair_form.entry_b }}</p>
-            <p><button class="btn small light" type="submit" formaction="{% url 'events:org_pairing_add' event.slug meeting.number row.plan.pk %}">Add pairing</button></p>
+            <p><button class="btn small light" type="submit" name="then" value="pair-{{ row.plan.pk }}" formaction="#plan{{ row.plan.pk }}" formnovalidate>Add pairing</button></p>
           </div>
         </details>
         {% endif %}
@@ -94,10 +97,6 @@
     </div>
   </aside>
 </form>
-{% for row in plan_rows %}{% for rp in row.requested %}
-  <form id="rm-rp{{ rp.pk }}" method="post" action="{% url 'events:org_pairing_remove' event.slug meeting.number rp.pk %}" class="hide">{% csrf_token %}</form>
-{% endfor %}{% endfor %}
-
 {% if proposal %}
 <section id="proposal" class="card {% if proposal.blocking %}bad{% else %}callout{% endif %}" aria-label="Proposed changes">
   <h2 class="mt0">Proposed changes</h2>

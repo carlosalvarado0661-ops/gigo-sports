@@ -96,7 +96,7 @@ def _division(plan, analysis, matches):
             say = warn if plan.rematch_policy == 'avoid_league' else out['info'].append
             say(f"Also in another week: {', '.join(before)}.")
     scheduled_pairs = {p for m in matches for p in _pairs(m, False)}
-    missing = [str(rp) for rp in plan.requested.select_related('entry_a', 'entry_b')
+    missing = [str(rp) + ('' if {rp.entry_a_id, rp.entry_b_id} <= here else ' (not attending)') for rp in plan.requested.select_related('entry_a', 'entry_b')
                if frozenset((rp.entry_a_id, rp.entry_b_id)) not in scheduled_pairs]
     if missing and not division.is_scramble:
         warn(f"requested but not scheduled: {', '.join(missing)}.")

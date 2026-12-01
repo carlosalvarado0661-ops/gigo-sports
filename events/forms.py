@@ -107,6 +107,8 @@ class PlanForm(forms.ModelForm):
     absent = forms.ModelMultipleChoiceField(queryset=Entry.objects.none(), required=False,
                                             widget=forms.CheckboxSelectMultiple,
                                             label='Not attending this meeting')
+    # Set by the page when the director picks a decision, so an old one is never reused by accident.
+    choice_picked = forms.CharField(required=False, widget=forms.HiddenInput)
 
     class Meta:
         model = MeetingPlan
@@ -129,6 +131,20 @@ class PlanForm(forms.ModelForm):
         self.fields['total_matches'].widget.attrs.update({'min': 1, 'inputmode': 'numeric'})
         if division.is_scramble:
             self.fields['rematch_policy'].label = 'Repeat partners/opponents'
+
+    def save(self, commit=True):
+        from .services.scheduling import choice_basis
+        data, plan = self.cleaned_data, self.instance
+        active = plan.division.active_entries().exclude(pk__in=[e.pk for e in data['absent']]).count()
+        basis = choice_basis(data['rule'], data['matches_per_entry'], data['total_matches'], active)
+        chosen_now = data['choice_picked'] == '1' or data['target_choice'] != self.initial.get('target_choice', '')
+        if not data['target_choice']:
+            plan.choice_basis = ''
+        elif chosen_now:
+            plan.choice_basis = basis
+        elif plan.choice_basis and plan.choice_basis != basis:
+            plan.target_choice = plan.choice_basis = ''      # it was a decision about other numbers
+        return super().save(commit)
 
 
 class RequestedPairingForm(forms.Form):

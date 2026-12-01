@@ -16,7 +16,7 @@ from . import review, scheduling
 from .lineups import snapshot_lineup
 
 SETTINGS = ('label', 'date', 'start_time', 'end_time', 'courts', 'slot_minutes', 'rest_minutes')
-PLAN = ('rule', 'matches_per_entry', 'total_matches', 'target_choice', 'rematch_policy')
+PLAN = ('rule', 'matches_per_entry', 'total_matches', 'target_choice', 'choice_basis', 'rematch_policy')
 SIDES = ('a1_id', 'a2_id', 'b1_id', 'b2_id')
 
 
@@ -117,7 +117,8 @@ def publish(meeting, confirmed=''):
         values = proposal['plans'].get(str(plan.pk))
         if values:
             for f in PLAN:
-                setattr(plan, f, values[f])
+                if f in values:
+                    setattr(plan, f, values[f])
             plan.save()
             plan.absent.set(values['absent'])
 

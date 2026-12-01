@@ -136,6 +136,14 @@
         .then(function (data) { if (data) { render(data); } })
         .catch(function () {});
     };
+    // A decision about numbers that do not fit only counts for those numbers
+    var decide = function (e) {
+      var m = /^(p\d+-)(rule|matches_per_entry|total_matches|absent|target_choice)$/.exec(e.target.name || '');
+      if (!m) { return; }
+      var choice = planner.elements[m[1] + 'target_choice'], picked = planner.elements[m[1] + 'choice_picked'];
+      if (m[2] === 'target_choice') { picked.value = '1'; } else { choice.value = ''; picked.value = ''; }
+    };
+    planner.addEventListener('input', decide);
     planner.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(refresh, 250); });
     planner.addEventListener('change', function () { clearTimeout(timer); timer = setTimeout(refresh, 100); });
   }

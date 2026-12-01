@@ -288,7 +288,14 @@ def meeting_planner(request, event, number):
         mform = MeetingForm(request.POST or None, instance=meeting, prefix='m')
         pforms = [PlanForm(request.POST or None, instance=p, prefix=f'p{p.pk}') for p in plans]
         overrides = mv = None
-    if request.method == 'POST':
+    then = request.POST.get('then', '')
+    pair_forms = {p.pk: RequestedPairingForm(division=p.division, prefix=f'rp{p.pk}') for p in plans}
+    if request.method == 'POST' and then.startswith(('pair-', 'unpair-')):
+        # Pairings are saved at once; everything else typed on the page stays as typed.
+        _change_pairing(request, meeting, plans, then, pair_forms)
+        overrides, mv = _form_values(request, meeting)
+        meeting = _get_meeting(event, number)
+    elif request.method == 'POST':
         if mform.is_valid() and all(f.is_valid() for f in pforms):
             def save():
                 mform.save()
@@ -302,6 +309,7 @@ def meeting_planner(request, event, number):
                 messages.error(request, f'Not saved, because players can already see this schedule: {exc}. '
                                         f'Use “Preview new schedule” instead.')
                 meeting = _get_meeting(event, number)      # show the live week; the forms keep what was typed
+                overrides, mv = _form_values(request, meeting)
             else:
                 messages.success(request, f'{meeting.title} settings saved (this meeting only).')
                 if request.POST.get('then') == 'generate':
@@ -310,11 +318,12 @@ def meeting_planner(request, event, number):
         else:
             messages.error(request, 'Please fix the highlighted fields.')
             meeting = _get_meeting(event, number)
+            overrides, mv = _form_values(request, meeting)
     analysis = scheduling.analyze_meeting(meeting, overrides, mv)
     grid = scheduling.meeting_grid(meeting)
     conflicts = scheduling.meeting_conflicts(meeting)
     a_by_plan = {d['plan_id']: d for d in analysis['divisions']}
-    plan_rows = [{'plan': p, 'form': f, 'analysis': a_by_plan.get(p.pk), 'pair_form': RequestedPairingForm(division=p.division, prefix=f'rp{p.pk}'),
+    plan_rows = [{'plan': p, 'form': f, 'analysis': a_by_plan.get(p.pk), 'pair_form': pair_forms[p.pk],
                   'requested': list(p.requested.select_related('entry_a', 'entry_b'))}
                  for p, f in zip(plans, pforms)]
     done = meeting.matches.filter(status__in=Match.DONE_STATUSES).count()
@@ -327,6 +336,31 @@ def meeting_planner(request, event, number):
         'meetings': event.meetings.order_by('number'), 'done_count': done,
         'match_count': meeting.matches.exclude(status=Match.CANCELLED).count(),
     })
+
+
+def _change_pairing(request, meeting, plans, then, pair_forms):
+    what, _, pk = then.partition('-')
+    if what == 'unpair':
+        if RequestedPairing.objects.filter(pk=_int_or_none(pk), plan__meeting=meeting).delete()[0]:
+            messages.success(request, 'Requested pairing removed.')
+        return
+    plan = next((p for p in plans if str(p.pk) == pk), None)
+    if plan is None:
+        raise Http404
+    if plan.division.is_scramble:
+        messages.error(request, 'Scrambles rotate partners, so pairings cannot be requested.')
+        return
+    form = RequestedPairingForm(request.POST, division=plan.division, prefix=f'rp{plan.pk}')
+    if not form.is_valid():
+        pair_forms[plan.pk] = form
+        messages.error(request, ' '.join(str(e) for errs in form.errors.values() for e in errs))
+        return
+    a, b = form.cleaned_data['entry_a'], form.cleaned_data['entry_b']
+    if plan.requested.filter(Q(entry_a=a, entry_b=b) | Q(entry_a=b, entry_b=a)).exists():
+        messages.info(request, 'That pairing is already requested.')
+        return
+    plan.requested.create(entry_a=a, entry_b=b)
+    messages.success(request, f'Requested pairing added: {a} vs {b}. Other changes on this page are not saved yet.')
 
 
 def _proposed_forms(meeting, plans, proposal):
@@ -376,15 +410,22 @@ def meeting_proposal(request, event, number):
 def meeting_analyze(request, event, number):
     """Live preview of targets for unsaved form values (JSON)."""
     meeting = _get_meeting(event, number)
+    return JsonResponse(scheduling.analyze_meeting(meeting, *_form_values(request, meeting)))
+
+
+def _form_values(request, meeting):
+    """(plan overrides, meeting overrides) from posted, possibly unsaved, planner fields."""
     overrides = {}
     for p in meeting.plans.select_related('division'):
         pre = f'p{p.pk}-'
         absent = request.POST.getlist(pre + 'absent')
+        choice = request.POST.get(pre + 'target_choice', '')
+        picked = request.POST.get(pre + 'choice_picked') == '1' or choice != p.target_choice
         overrides[p.pk] = {
             'rule': request.POST.get(pre + 'rule', p.rule),
             'matches_per_entry': _int_or_none(request.POST.get(pre + 'matches_per_entry')),
             'total_matches': _int_or_none(request.POST.get(pre + 'total_matches')),
-            'target_choice': request.POST.get(pre + 'target_choice', ''),
+            'target_choice': choice, 'choice_basis': '' if picked else p.choice_basis,
             'rematch_policy': request.POST.get(pre + 'rematch_policy', p.rematch_policy),
             'roster_count': p.division.active_entries().exclude(pk__in=[a for a in absent if a.isdigit()]).count(),
         }
@@ -406,7 +447,7 @@ def meeting_analyze(request, event, number):
             mv['window'] = max(0, (eh * 60 + em) - (sh * 60 + sm))
         except ValueError:
             pass
-    return JsonResponse(scheduling.analyze_meeting(meeting, overrides, mv))
+    return overrides, mv
 
 
 def _do_generate(request, event, meeting, save=None):
@@ -464,28 +505,6 @@ def meeting_delete(request, event, number):
     meeting.delete()
     messages.success(request, 'Meeting deleted.')
     return redirect('events:org_event', slug=event.slug)
-
-
-@require_POST
-@manager_required
-def pairing_add(request, event, number, plan_id):
-    plan = get_object_or_404(MeetingPlan, pk=plan_id, meeting__event=event, meeting__number=number)
-    form = RequestedPairingForm(request.POST, division=plan.division, prefix=f'rp{plan.pk}')
-    if form.is_valid():
-        RequestedPairing.objects.create(plan=plan, entry_a=form.cleaned_data['entry_a'],
-                                        entry_b=form.cleaned_data['entry_b'])
-        messages.success(request, 'Requested pairing added for this meeting.')
-    else:
-        messages.error(request, ' '.join(str(e) for errs in form.errors.values() for e in errs))
-    return redirect(reverse('events:org_meeting', args=[event.slug, number]) + f'#plan{plan.pk}')
-
-
-@require_POST
-@manager_required
-def pairing_remove(request, event, number, pairing_id):
-    rp = get_object_or_404(RequestedPairing, pk=pairing_id, plan__meeting__event=event)
-    rp.delete()
-    return redirect('events:org_meeting', slug=event.slug, number=number)
 
 
 # ------------------------------------------------------------------ matches

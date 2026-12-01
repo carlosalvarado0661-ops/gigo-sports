@@ -76,18 +76,48 @@ def full_partner_rotation(players: list, seed: int = 0) -> list[ScrambleRound]:
     return rounds
 
 
+def remaining_rotation(players: list, done: list, seed: int = 0) -> tuple[list[ScrambleRound], list[tuple]]:
+    """The part of a full rotation still to play after ``done`` partnerships.
+
+    Returns (rounds, partnerships that no longer fit in a match).
+    """
+    done = {pair_key(*p) for p in done}
+    rounds, loose = [], []
+    for rnd in full_partner_rotation(players, seed):
+        keep = []
+        for a, b in rnd.matches:
+            todo = [p for p in (a, b) if pair_key(*p) not in done]
+            if len(todo) == 2:
+                keep.append((a, b))
+            else:
+                loose += todo
+        if keep:
+            rounds.append(ScrambleRound(keep, rnd.sitting_out))
+    unmatched = []
+    while loose:            # their original opponents already played: pair them with each other
+        a = loose.pop(0)
+        b = next((p for p in loose if not set(a) & set(p)), None)
+        if b is None:
+            unmatched.append(a)
+        else:
+            loose.remove(b)
+            rounds.append(ScrambleRound([(a, b)], [p for p in players if p not in a + b]))
+    return rounds, unmatched
+
+
 def scramble_matches(players: list, total_matches: int, courts_per_round: int | None = None,
                      partner_history: Counter | None = None, opponent_history: Counter | None = None,
-                     seed: int = 0) -> list[ScrambleRound]:
+                     seed: int = 0, played: Counter | None = None) -> list[ScrambleRound]:
     """Build ``total_matches`` scramble matches, spreading play evenly and
-    preferring partners and opponents a player has not had yet."""
+    preferring partners and opponents a player has not had yet. ``played`` is how
+    many matches each player already has in this meeting."""
     n = len(players)
     if n < 4 or total_matches <= 0:
         return []
     rng = random.Random(seed)
     partners = Counter(partner_history or {})
     opponents = Counter(opponent_history or {})
-    games = Counter({p: 0 for p in players})
+    games = Counter({p: (played or {}).get(p, 0) for p in players})
     per_round = n // 4
     if courts_per_round:
         per_round = max(1, min(per_round, courts_per_round))

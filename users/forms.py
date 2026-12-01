@@ -16,7 +16,13 @@ class EmailLoginForm(AuthenticationForm):
     error_messages = {
         'invalid_login': 'That email and password do not match. Please try again.',
         'inactive': 'This account is inactive.',
+        'blocked': 'Too many tries. Wait 15 minutes, or reset your password.',
     }
+
+    def get_invalid_login_error(self):
+        if getattr(self.request, 'login_blocked', False):
+            return forms.ValidationError(self.error_messages['blocked'], code='blocked')
+        return super().get_invalid_login_error()
 
 
 class NameFieldsMixin:

@@ -65,12 +65,23 @@ def pair_history(division, exclude_meeting=None):
 
 # ---------------------------------------------------------------- analysis
 
+def choice_basis(rule, per_entry, total, roster_count) -> str:
+    return f"{rule or 'count'}|{per_entry or ''}|{total or ''}|{roster_count}"
+
+
+def effective_choice(values, roster_count) -> str:
+    """The director's decision, unless it was made for different numbers."""
+    basis = values.get('choice_basis')
+    now = choice_basis(values.get('rule'), values.get('matches_per_entry'), values.get('total_matches'), roster_count)
+    return '' if basis and basis != now else values.get('target_choice') or ''
+
+
 def analyze_division(plan_values: dict, division, roster_count: int, meeting_values: dict) -> dict:
     """Analyse one division's targets from plain values (form or model)."""
     rule = plan_values.get('rule') or 'count'
     per = plan_values.get('matches_per_entry')
     total = plan_values.get('total_matches')
-    choice = plan_values.get('target_choice') or ''
+    choice = effective_choice(plan_values, roster_count)
     policy = plan_values.get('rematch_policy') or 'avoid_meeting'
     noun = division.unit
     out = {'division_id': division.pk, 'division': division.name, 'unit': noun,
@@ -104,6 +115,8 @@ def analyze_division(plan_values: dict, division, roster_count: int, meeting_val
                                 choice=choice, noun=noun)
     d = a.as_dict()
     d['max_per'] = max(a.distribution) if a.distribution else 0
+    if plan_values.get('target_choice') and not choice and a.choices:
+        out['notes'].append('Your earlier decision was for different numbers. Choose again.')
     out['target'] = d
     if a.ready and not division.is_scramble:
         note = targets.rematch_note(roster_count, d['max_per'], noun, policy)
@@ -125,7 +138,7 @@ def analyze_meeting(meeting, plan_overrides: dict | None = None, meeting_overrid
     for plan in meeting.plans.select_related('division').order_by('division__level', 'division__category'):
         values = {'rule': plan.rule, 'matches_per_entry': plan.matches_per_entry,
                   'total_matches': plan.total_matches, 'target_choice': plan.target_choice,
-                  'rematch_policy': plan.rematch_policy}
+                  'rematch_policy': plan.rematch_policy, 'choice_basis': plan.choice_basis}
         roster_count = len(plan.roster())
         if plan_overrides and plan.pk in plan_overrides:
             values.update(plan_overrides[plan.pk])
@@ -166,9 +179,10 @@ class _Proposed:
         return frozenset(k)
 
 
-def _distribute(roster, dist: dict, season: Counter) -> dict:
-    """Give the higher match counts to entries with fewer season matches."""
-    ordered = sorted(roster, key=lambda e: (season.get(e.pk, 0), e.spot, e.pk))
+def _distribute(roster, dist: dict, season: Counter, played: Counter) -> dict:
+    """Give the higher match counts to entries that already played more of them
+    this meeting, then to entries with fewer season matches."""
+    ordered = sorted(roster, key=lambda e: (-played.get(e.pk, 0), season.get(e.pk, 0), e.spot, e.pk))
     counts = []
     for matches in sorted(dist, reverse=True):
         counts += [matches] * dist[matches]
@@ -203,12 +217,14 @@ def _propose_division(plan, analysis, locked, seed):
             requested = {eid: cycles * (len(ids) - 1) for eid in ids}
         else:
             season = season_counts(division, exclude_meeting=plan.meeting)
-            requested = _distribute(roster, {int(k): v for k, v in target['distribution'].items()}, season)
+            requested = _distribute(roster, {int(k): v for k, v in target['distribution'].items()}, season,
+                                    locked_counts)
             remaining = {eid: max(0, requested[eid] - locked_counts.get(eid, 0)) for eid in ids}
             req_pairs = [(p.entry_a_id, p.entry_b_id) for p in plan.requested.all()
                          if p.entry_a_id in by_id and p.entry_b_id in by_id]
+            played = Counter(frozenset(m.entry_ids()) for m in locked)
             res = pairing.choose_matchups(ids, remaining, history=opp_hist, policy=plan.rematch_policy,
-                                          required=req_pairs, seed=seed)
+                                          required=req_pairs, seed=seed, played=played)
             hints = pairing.order_into_rounds(res.matchups)
             for (a, b), h in zip(res.matchups, hints):
                 proposals.append(_Proposed(division, [by_id[a]], [by_id[b]], h))
@@ -228,25 +244,30 @@ def _propose_division(plan, analysis, locked, seed):
     else:
         opp_hist, partner_hist = pair_history(division, exclude_meeting=plan.meeting)
         if rule == 'rotation':
-            rounds = rotation.full_partner_rotation(ids, seed=seed)
-            per_player = Counter()
+            done = [m.side_entry_ids(side) for m in locked for side in 'AB' if len(m.side_entry_ids(side)) == 2]
+            rounds, unmatched = rotation.remaining_rotation(ids, done, seed=seed)
+            per_player = Counter(locked_counts)
             for r_idx, rnd in enumerate(rounds):
                 for (p1, p2), (p3, p4) in rnd.matches:
                     proposals.append(_Proposed(division, [by_id[p1], by_id[p2]], [by_id[p3], by_id[p4]], r_idx))
                     for p in (p1, p2, p3, p4):
                         per_player[p] += 1
             requested = dict(per_player)
-            if locked:
-                notes.append('Completed matches already exist in this meeting; the rotation was rebuilt '
-                              'around them and may repeat partners.')
+            for x, y in unmatched:
+                notes.append(f'{by_id[x].name} and {by_id[y].name} could not be partnered around the played matches.')
         else:
             total = max(0, target['total'] - len(locked))
-            dist = {int(k): v for k, v in target['distribution'].items()}
-            season = season_counts(division, exclude_meeting=plan.meeting)
-            requested = _distribute(roster, dist, season)
+            for m in locked:
+                a, b = m.side_entry_ids('A'), m.side_entry_ids('B')
+                for side in (a, b):
+                    if len(side) == 2:
+                        partner_hist[frozenset(side)] += 3      # a repeat today is worse than an old one
+                for x in a:
+                    for y in b:
+                        opp_hist[frozenset((x, y))] += 3
             rounds = rotation.scramble_matches(ids, total, courts_per_round=plan.meeting.courts,
                                                partner_history=partner_hist, opponent_history=opp_hist,
-                                               seed=seed)
+                                               seed=seed, played=locked_counts)
             for r_idx, rnd in enumerate(rounds):
                 for (p1, p2), (p3, p4) in rnd.matches:
                     proposals.append(_Proposed(division, [by_id[p1], by_id[p2]], [by_id[p3], by_id[p4]], r_idx))
@@ -282,6 +303,9 @@ def generate_meeting(meeting, seed: int = 0) -> dict:
     a_by_plan = {d['plan_id']: d for d in analysis['divisions']}
     for i, plan in enumerate(plans):
         a = a_by_plan[plan.pk]
+        if plan.target_choice and not plan.choice_basis:      # from now on it only counts for these numbers
+            plan.choice_basis = choice_basis(plan.rule, plan.matches_per_entry, plan.total_matches, a['roster'])
+            plan.save(update_fields=['choice_basis'])
         if not a['target'].get('ready'):
             report['blocked'].append({'division': plan.division.name,
                                       'reason': a['target'].get('summary') or 'Targets need attention.',
@@ -483,7 +507,7 @@ def copy_meeting(source: Meeting) -> Meeting:
     for plan in source.plans.all():
         copy = MeetingPlan.objects.create(
             meeting=new, division=plan.division, rule=plan.rule, matches_per_entry=plan.matches_per_entry,
-            total_matches=plan.total_matches, target_choice=plan.target_choice,
+            total_matches=plan.total_matches, target_choice=plan.target_choice, choice_basis=plan.choice_basis,
             rematch_policy=plan.rematch_policy)
         copy.absent.set(plan.absent.filter(status='active'))
         for rp in plan.requested.all():

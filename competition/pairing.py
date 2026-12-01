@@ -54,22 +54,30 @@ class PairingResult:
 
 def choose_matchups(participants: list, targets: dict, history: dict | None = None,
                     policy: str = POLICY_AVOID_MEETING, required: Iterable[tuple] = (),
-                    seed: int = 0, attempts: int = 80) -> PairingResult:
+                    seed: int = 0, attempts: int = 80, played: Counter | None = None) -> PairingResult:
     """Build matchups so each participant reaches its target count.
 
     ``targets`` maps participant -> number of matches. ``history`` maps
     frozenset({a, b}) -> times they already met in earlier meetings.
-    Required pairings are always included first.
+    Required pairings are always included first. ``played`` counts pairs that
+    already met in this meeting, so they are not repeated or required again.
     """
     history = history or {}
-    required = [tuple(r) for r in required]
+    played = Counter(played or {})
+    left, still = Counter(played), []
+    for a, b in required:
+        if left[pair_key(a, b)] > 0:
+            left[pair_key(a, b)] -= 1
+        else:
+            still.append((a, b))
+    required = still
     best: PairingResult | None = None
     best_score = None
 
     for attempt in range(attempts):
         rng = random.Random(seed * 7919 + attempt)
         remaining = {p: int(targets.get(p, 0)) for p in participants}
-        meet = Counter()
+        meet = Counter(played)
         result = PairingResult()
         for a, b in required:
             result.matchups.append((a, b))
@@ -99,7 +107,7 @@ def choose_matchups(participants: list, targets: dict, history: dict | None = No
 
         result.unmet = {p: r for p, r in remaining.items() if r > 0}
         result.repeats_in_meeting = sum(c - 1 for c in meet.values() if c > 1)
-        result.repeats_with_history = sum(1 for k in meet if history.get(k, 0) > 0)
+        result.repeats_with_history = sum(1 for k in {pair_key(*m) for m in result.matchups} if history.get(k, 0) > 0)
         score = (sum(result.unmet.values()), result.repeats_in_meeting,
                  result.repeats_with_history if policy == POLICY_AVOID_LEAGUE else 0)
         if best_score is None or score < best_score:

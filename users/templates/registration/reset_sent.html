@@ -1,0 +1,9 @@
+{% extends "events/base.html" %}
+{% block title %}Check your email{% endblock %}
+{% block content %}
+<div class="card auth-card">
+  <header class="page-head"><h1>Check your email</h1><p>If an account uses that email, a link is on its way. It works once, for one hour.</p></header>
+  <p class="muted">Nothing after a few minutes? Check spam and the spelling. For safety we send only a few links per hour.</p>
+  <a class="btn light block" href="{% url 'users:login' %}">Back to log in</a>
+</div>
+{% endblock %}

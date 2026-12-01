@@ -1,12 +1,15 @@
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.views import LoginView
+from django.contrib.auth.views import (LoginView, PasswordResetConfirmView, PasswordResetDoneView,
+                                       PasswordResetView)
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse_lazy
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_safe
 
+from . import throttle
 from .forms import EmailLoginForm, ProfileForm, SignupForm
 from .models import player_for
 
@@ -23,6 +26,40 @@ class EmailLoginView(LoginView):
     form_class = EmailLoginForm
     template_name = 'registration/login.html'
     redirect_authenticated_user = True
+
+    def form_invalid(self, form):
+        response = super().form_invalid(form)
+        if getattr(self.request, 'login_blocked', False):
+            response.status_code = 429
+        return response
+
+
+class ResetView(PasswordResetView):
+    """The answer is the same whether or not the account exists."""
+    template_name = 'registration/reset.html'
+    email_template_name = 'registration/reset_email.txt'
+    subject_template_name = 'registration/reset_subject.txt'
+    success_url = reverse_lazy('users:reset_sent')
+
+    def form_valid(self, form):
+        if not throttle.allow_reset(self.request, form.cleaned_data['email']):
+            return redirect(self.success_url)
+        return super().form_valid(form)
+
+
+class ResetSentView(PasswordResetDoneView):
+    template_name = 'registration/reset_sent.html'
+
+
+class ResetConfirmView(PasswordResetConfirmView):
+    template_name = 'registration/reset_confirm.html'
+    success_url = reverse_lazy('users:login')
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        throttle.forget_account(form.user)
+        messages.success(self.request, 'Your new password is ready. Log in with it now.')
+        return response
 
 
 def register(request):

@@ -72,6 +72,16 @@ class OrganizerRequest(models.Model):
         return f'{self.organization} ({self.get_status_display()})'
 
 
+class Attempt(models.Model):
+    """A failed login or a reset request. Email and address are keyed hashes (see throttle.py)."""
+    LOGIN, RESET = 'login', 'reset'
+
+    kind = models.CharField(max_length=5)
+    email = models.CharField(max_length=64)
+    address = models.CharField(max_length=64)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+
 def delete_photo_file(storage, name):
     """Remove a stored photo once the database change that dropped it is final."""
     if name:

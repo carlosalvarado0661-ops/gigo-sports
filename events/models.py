@@ -373,6 +373,7 @@ class MeetingPlan(models.Model):
     matches_per_entry = models.PositiveSmallIntegerField(null=True, blank=True)
     total_matches = models.PositiveSmallIntegerField(null=True, blank=True)
     target_choice = models.CharField(max_length=10, choices=CHOICE_CHOICES, blank=True)
+    choice_basis = models.CharField(max_length=60, blank=True)      # the numbers target_choice was made for
     rematch_policy = models.CharField(max_length=15, choices=REMATCH_CHOICES, default='avoid_meeting')
     absent = models.ManyToManyField(Entry, blank=True, related_name='absent_from')
 

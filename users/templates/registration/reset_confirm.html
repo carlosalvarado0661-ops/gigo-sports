@@ -1,0 +1,18 @@
+{% extends "events/base.html" %}
+{% block title %}Choose a new password{% endblock %}
+{% block content %}
+<div class="card auth-card">
+  {% if validlink %}
+  <header class="page-head"><h1>Choose a new password</h1><p>At least 8 characters, not a common password.</p></header>
+  <form method="post" class="form" data-once>
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {% for f in form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{{ f.errors }}</div>{% endfor %}
+    <button type="submit" class="btn block" data-busy="Saving…">Save password</button>
+  </form>
+  {% else %}
+  <header class="page-head"><h1>This link has expired</h1><p>It was already used, or it is more than one hour old.</p></header>
+  <a class="btn block" href="{% url 'users:reset' %}">Send a new link</a>
+  {% endif %}
+</div>
+{% endblock %}

@@ -90,6 +90,7 @@ addresses are fictional (`@example.com`).
 | `/e/<event>/` | Event page: sticky Join bar, current round, divisions, invitation link, QR code, text-message link |
 | `/e/<event>/register/` | The single confirmation screen. Asks for a division or partner only when needed |
 | `/join/<CODE>/` | Invitation link / QR target (`?d=<division id>` preselects a division) |
+| `/users/reset/` | Reset a password. Locally the email is printed in the `runserver` terminal |
 | `/users/register/` | Sign up: first name, last name, email, password |
 | `/users/profile/` | My profile: photo, flag, skill level, match statistics |
 | `/users/profile/edit/` | Edit profile and photo |
