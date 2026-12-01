@@ -11,7 +11,7 @@
 <div>
 <div class="chips" style="margin:0 0 16px">
   {% if event.status == 'live' %}<span class="chip live">Live</span>{% else %}<span class="chip">{{ event.get_status_display }}</span>{% endif %}
-  <span class="chip {% if event.is_registration_open %}ok{% endif %}">Registration {{ event.get_registration_status_display|lower }}</span>
+  <span class="chip {% if event.is_registration_open %}ok{% endif %}">Registration {% if event.has_ended %}closed{% else %}{{ event.get_registration_status_display|lower }}{% endif %}</span>
   {% if event.visibility == 'private' %}<span class="chip">Private</span>{% endif %}
 </div>
 

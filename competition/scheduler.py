@@ -39,11 +39,13 @@ def _rest_ok(slots_for_key: list[int], slot: int, rest_slots: int) -> bool:
 
 
 def assign_slots(specs: list[MatchSpec], courts: int, slots: int, rest_slots: int = 0,
-                 seed: int = 0, attempts: int = 150) -> ScheduleResult:
+                 seed: int = 0, attempts: int = 150, busy_slots: dict | None = None,
+                 busy_courts: dict | None = None) -> ScheduleResult:
     """Greedy slot-by-slot packing with deterministic random restarts.
 
     Odd-numbered restarts ignore round hints so a poor initial grouping cannot
-    trap every attempt. Matches that cannot fit are reported in ``unplaced`` —
+    trap every attempt. ``busy_slots`` and ``busy_courts`` ({slot: set}) are taken by
+    other schedules. Matches that cannot fit are reported in ``unplaced`` —
     never dropped.
     """
     fixed = [s for s in specs if s.fixed_slot is not None]
@@ -58,6 +60,10 @@ def assign_slots(specs: list[MatchSpec], courts: int, slots: int, rest_slots: in
         courts_used: dict[int, set] = defaultdict(set)
         played: dict[Hashable, list[int]] = defaultdict(list)
 
+        for slot, keys in (busy_slots or {}).items():
+            busy[slot] |= keys
+        for slot, taken in (busy_courts or {}).items():
+            courts_used[slot] |= taken
         for s in fixed:
             court = s.fixed_court or 1
             result.placements[s.key] = (s.fixed_slot, court)
@@ -116,6 +122,7 @@ class Conflict:
     keys: tuple
     slot: int | None
     detail: str = ''
+    shared: frozenset = frozenset()
 
 
 def find_conflicts(placed: list[tuple[Hashable, frozenset, int | None, int | None]],
@@ -148,7 +155,7 @@ def find_conflicts(placed: list[tuple[Hashable, frozenset, int | None, int | Non
                 shared = items[i][1] & items[j][1]
                 if shared:
                     conflicts.append(Conflict('overlap', (items[i][0], items[j][0]), slot,
-                                              'same participant in two matches', ))
+                                              'same participant in two matches', frozenset(shared)))
     if rest_slots:
         key_slots = defaultdict(list)
         for key, keys, slot, court in placed:

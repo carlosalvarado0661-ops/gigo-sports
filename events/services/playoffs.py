@@ -4,6 +4,7 @@ from django.db import transaction
 from competition import playoffs as calc
 
 from ..models import Entry, Match
+from . import overlaps
 from .lineups import snapshot_lineup
 from .standings import division_standings
 
@@ -77,9 +78,18 @@ def publish_seeds(division, seed_ids):
                 .order_by('-slot_index').values_list('slot_index', flat=True).first())
         base = (last + 1) if last is not None else 0
 
+    taken = set()
+    if meeting:
+        keys = set().union(*(overlaps.entry_keys(e) for e in entries.values()))
+        must, used_courts, _ = overlaps.blocked_slots(meeting, keys, slots=base + meeting.slot_count + 60)
+        taken = ({s for s, busy in must.items() if busy & keys}
+                 | {s for s, used in used_courts.items() if any(c <= courts for c in used)})
     slot = base
     for r in range(1, calc.round_count(size) + 1):
         n_matches = size // (2 ** r)
+        rows = -(-n_matches // courts)
+        while any(s in taken for s in range(slot, slot + rows)):      # another meeting that day
+            slot += 1
         for pos in range(n_matches):
             m = Match(event=division.event, division=division, meeting=meeting, stage=Match.PLAYOFF,
                       playoff_round=r, bracket_position=pos)
@@ -93,7 +103,7 @@ def publish_seeds(division, seed_ids):
                 m.start_time = meeting.slot_time(m.slot_index)
             m.save()
             snapshot_lineup(m)
-        slot += -(-n_matches // courts)
+        slot += rows
     division.seeds = seed_ids
     division.seeds_published = True
     division.save(update_fields=['seeds', 'seeds_published'])

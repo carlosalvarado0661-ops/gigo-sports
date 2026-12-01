@@ -6,6 +6,7 @@ player's name is not shown publicly and the match is not on their schedule.
 from django.db import transaction
 
 from ..models import Entry, Event
+from . import overlaps, roster
 from .lineups import refresh_entry_lineups
 from .registration import RegistrationError, find_entry_for, release_invites, resolve_partner
 
@@ -31,6 +32,8 @@ def respond(user, entry_id, accept):
     if accept:
         if find_entry_for(user, entry.division):
             raise PartnerError('You are already registered in this division.')
+        if any(c['hard'] for c in overlaps.member_clashes(roster.future_matches(entry), user)):
+            raise PartnerError('You already play at the same time in this event. Ask the director to move a match first.')
         entry.partner_status = Entry.CONFIRMED
     else:
         entry.player2 = None
@@ -61,6 +64,8 @@ def change_partner(user, entry_id, text):
         raise PartnerError('You cannot partner with yourself.')
     if partner and find_entry_for(partner, entry.division):
         raise PartnerError('That player is already registered in this division.')
+    if any(c['hard'] for c in overlaps.member_clashes(roster.future_matches(entry), partner)):
+        raise PartnerError('That player is already playing at the same time in this event.')
     entry.player2, entry.player2_name = partner, name
     entry.partner_status = Entry.PENDING if partner else Entry.CONFIRMED
     entry.save(update_fields=['player2', 'player2_name', 'partner_status'])

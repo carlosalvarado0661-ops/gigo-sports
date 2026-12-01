@@ -5,6 +5,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.functional import cached_property
 from django.utils.text import slugify
 
@@ -99,8 +100,22 @@ class Event(models.Model):
         return reverse('events:detail', args=[self.slug])
 
     @property
+    def last_day(self):
+        return max([self.end_date or self.start_date] + [m.date for m in self.meetings.all()])
+
+    @property
+    def has_ended(self):
+        return self.last_day < timezone.localdate()
+
+    @property
+    def is_live_now(self):
+        """Marked live by the director and not left behind. One spare day covers play past midnight."""
+        return self.status == self.STATUS_LIVE and self.last_day >= timezone.localdate() - timedelta(days=1)
+
+    @property
     def is_registration_open(self):
-        return self.registration_status == self.REG_OPEN and self.status in (self.STATUS_UPCOMING,
+        """Open by the director's switch; closes by itself after the event's last day."""
+        return not self.has_ended and self.registration_status == self.REG_OPEN and self.status in (self.STATUS_UPCOMING,
                                                                              self.STATUS_LIVE)
 
     @property
@@ -296,6 +311,7 @@ class Meeting(models.Model):
         default=0, help_text='Minimum rest between matches for the same team or player.')
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=DRAFT)
     report = models.JSONField(default=dict, blank=True)  # last generation report
+    proposal = models.JSONField(null=True, blank=True)   # unpublished changes to a published meeting
     published_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:

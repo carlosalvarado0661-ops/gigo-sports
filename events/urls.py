@@ -45,6 +45,7 @@ urlpatterns = [
     path('organize/<slug:slug>/meetings/<int:number>/analyze/', org.meeting_analyze, name='org_meeting_analyze'),
     path('organize/<slug:slug>/meetings/<int:number>/generate/', org.meeting_generate, name='org_meeting_generate'),
     path('organize/<slug:slug>/meetings/<int:number>/publish/', org.meeting_publish, name='org_meeting_publish'),
+    path('organize/<slug:slug>/meetings/<int:number>/proposal/', org.meeting_proposal, name='org_meeting_proposal'),
     path('organize/<slug:slug>/meetings/<int:number>/delete/', org.meeting_delete, name='org_meeting_delete'),
     path('organize/<slug:slug>/meetings/<int:number>/add-match/', org.match_add, name='org_match_add'),
     path('organize/<slug:slug>/meetings/<int:number>/plans/<int:plan_id>/pairing/', org.pairing_add,

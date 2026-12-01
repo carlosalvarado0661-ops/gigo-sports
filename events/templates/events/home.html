@@ -51,7 +51,9 @@
       {% if item.matches %}
         <p class="kicker" style="margin-top:16px">Current round · {{ item.time|t12 }}</p>
         <div class="grid two">{% for m in item.matches %}{% match_card m show_time=False show_division=item.event.has_multiple_divisions %}{% endfor %}</div>
-      {% elif item.meeting %}
+      {% elif item.upcoming %}
+        <p class="muted" style="margin-top:12px">Next: {{ item.meeting.title }} · {{ item.meeting.date|date:"D, M j" }}, {{ item.meeting.start_time|t12 }}</p>
+      {% elif item.is_today %}
         <p class="muted" style="margin-top:12px">All matches in {{ item.meeting.title }} are finished.</p>
       {% endif %}
       {% for d, rows in item.leaders %}

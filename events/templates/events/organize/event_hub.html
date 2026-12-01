@@ -16,8 +16,9 @@
   </form>
   <form class="division-line" method="post" action="{% url 'events:org_event_quick' event.slug %}">
     {% csrf_token %}<input type="hidden" name="what" value="registration">
-    <div><strong>Registration</strong><span class="meta">{{ event.get_registration_status_display }}</span></div>
-    <button class="btn small light">{% if event.registration_status == 'open' %}Close{% else %}Open{% endif %} registration</button>
+    <div><strong>Registration</strong><span class="meta">{% if event.has_ended %}Closed: the last day was {{ event.last_day|date:"M j" }}{% else %}{{ event.get_registration_status_display }}{% endif %}</span></div>
+    {% if event.has_ended %}<a class="btn small light" href="{% url 'events:org_event_edit' event.slug %}">Change dates</a>
+    {% else %}<button class="btn small light">{% if event.registration_status == 'open' %}Close{% else %}Open{% endif %} registration</button>{% endif %}
   </form>
   <form class="division-line" method="post" action="{% url 'events:org_event_quick' event.slug %}">
     {% csrf_token %}<input type="hidden" name="what" value="player_scoring">

@@ -8,7 +8,7 @@
 {% for e in live %}{% include "events/partials/event_line.html" %}{% empty %}<p class="muted">Nothing in play right now.</p>{% endfor %}
 <h2>Upcoming</h2>
 {% for e in upcoming %}{% include "events/partials/event_line.html" %}{% empty %}<p class="muted">No upcoming events.</p>{% endfor %}
-<h2>Completed</h2>
-{% for e in completed %}{% include "events/partials/event_line.html" %}{% empty %}<p class="muted">No completed events yet.</p>{% endfor %}
+<h2>Past</h2>
+{% for e in completed %}{% include "events/partials/event_line.html" %}{% empty %}<p class="muted">No past events yet.</p>{% endfor %}
 {% endwith %}
 {% endblock %}

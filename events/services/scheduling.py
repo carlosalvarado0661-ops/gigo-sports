@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 from django.db import transaction
@@ -10,26 +11,12 @@ from django.utils import timezone
 from competition import pairing, rotation, scheduler, targets
 
 from ..models import Match, Meeting, MeetingPlan, RequestedPairing
+from . import overlaps
 from .lineups import snapshot_lineup
+from .overlaps import entry_keys, match_keys  # noqa: F401  (also used by callers of this module)
 
 
 # ---------------------------------------------------------------- helpers
-
-def entry_keys(entry) -> set:
-    """Conflict keys for an entry: the entry plus each real person in it."""
-    keys = {f'e{entry.pk}', f'u{entry.player1_id}'}
-    if entry.player2_id:
-        keys.add(f'u{entry.player2_id}')
-    return keys
-
-
-def match_keys(match) -> frozenset:
-    keys = set()
-    for e in (match.a1, match.a2, match.b1, match.b2):
-        if e is not None:
-            keys |= entry_keys(e)
-    return frozenset(keys)
-
 
 def fmt_time(t) -> str:
     return t.strftime('%I:%M %p').lstrip('0') if t else ''
@@ -270,18 +257,21 @@ def _propose_division(plan, analysis, locked, seed):
 
 @transaction.atomic
 def generate_meeting(meeting, seed: int = 0) -> dict:
-    """Replace this meeting's unplayed draft matches with a new schedule.
+    """Replace this meeting's unplayed matches with a new schedule.
 
-    Completed/forfeited matches in this meeting keep their court and slot;
-    other meetings are never touched.
+    Completed/forfeited matches keep their court and slot; other meetings are
+    never touched. A division whose targets do not work keeps the matches it
+    has. For a published meeting use ``proposals.propose`` instead, so players
+    do not see the change until it is published.
     """
     analysis = analyze_meeting(meeting)
+    not_ready = [d['division_id'] for d in analysis['divisions'] if not d['target'].get('ready')]
     Match.objects.filter(meeting=meeting, stage=Match.POOL,
-                         status__in=[Match.SCHEDULED, Match.CANCELLED]).delete()
+                         status__in=[Match.SCHEDULED, Match.CANCELLED]).exclude(division_id__in=not_ready).delete()
     locked = list(Match.objects.filter(meeting=meeting).filter(status__in=Match.DONE_STATUSES)
                   .select_related('a1', 'a2', 'b1', 'b2', 'division'))
-    locked_playoff = list(Match.objects.filter(meeting=meeting, stage=Match.PLAYOFF, status=Match.SCHEDULED,
-                                               slot_index__isnull=False)
+    # Playoff matches, and the matches of divisions that are not being regenerated.
+    locked_playoff = list(Match.objects.filter(meeting=meeting, status=Match.SCHEDULED, slot_index__isnull=False)
                           .select_related('a1', 'a2', 'b1', 'b2'))
 
     report = {'generated_at': timezone.now().isoformat(), 'divisions': [], 'problems': [],
@@ -310,7 +300,16 @@ def generate_meeting(meeting, seed: int = 0) -> dict:
                                              fixed_court=m.court))
     slots = meeting.slot_count
     rest = targets.rest_slots(meeting.rest_minutes, meeting.slot_minutes)
-    result = scheduler.assign_slots(specs, meeting.courts, slots, rest, seed=seed)
+    all_keys = set().union(*(s.keys for s in specs)) if specs else set()
+    must, taken_courts, should = overlaps.blocked_slots(meeting, all_keys)
+    everything = {s: must.get(s, set()) | should.get(s, set()) for s in set(must) | set(should)}
+    result = scheduler.assign_slots(specs, meeting.courts, slots, rest, seed=seed,
+                                    busy_slots=everything, busy_courts=taken_courts)
+    if result.unplaced and should:      # players' other events are avoided only when that still fits
+        again = scheduler.assign_slots(specs, meeting.courts, slots, rest, seed=seed,
+                                       busy_slots=must, busy_courts=taken_courts)
+        if len(again.unplaced) < len(result.unplaced):
+            result = again
 
     created = []
     for idx, p in enumerate(proposals):
@@ -363,7 +362,7 @@ def generate_meeting(meeting, seed: int = 0) -> dict:
                 sugg.append({'kind': 'rest', 'minutes': 0, 'text': 'Or reduce the rest period.'})
         report['suggestions'] = sugg
     for b in report['blocked']:
-        report['problems'].append(f"{b['division']}: not generated — {b['reason']}")
+        report['problems'].append(f"{b['division']}: not generated — {b['reason']} Its current matches were kept.")
     meeting.report = report
     if meeting.status == Meeting.COMPLETED:
         meeting.status = Meeting.PUBLISHED
@@ -381,15 +380,71 @@ def meeting_conflicts(meeting) -> list[dict]:
     out = []
     labels = {m.pk: m for m in matches}
     for c in scheduler.find_conflicts(placed, meeting.courts, meeting.slot_count, rest):
-        hard = c.kind in ('overlap', 'court')
-        out.append({'kind': c.kind, 'hard': hard, 'match_ids': list(c.keys), 'detail': c.detail,
+        guest = c.kind == 'overlap' and not overlaps.certain(c.shared)
+        hard = c.kind in ('overlap', 'court') and not guest
+        detail = 'guests with the same name in two matches' if guest else c.detail
+        out.append({'kind': 'guest' if guest else c.kind, 'hard': hard, 'match_ids': list(c.keys), 'detail': detail,
                     'time': fmt_time(meeting.slot_time(c.slot)) if c.slot is not None else '',
                     'matches': [str(labels[k]) for k in c.keys if k in labels]})
     for m in matches:
         if m.slot_index is None and not m.is_done:
             out.append({'kind': 'unscheduled', 'hard': True, 'match_ids': [m.pk],
                         'detail': 'no court or time yet', 'time': '', 'matches': [str(m)]})
+    for c in overlaps.cross_meeting_conflicts(meeting, matches):
+        c['time'] = fmt_time(meeting.slot_time(c.pop('slot')))
+        out.append(c)
     return out
+
+
+# ---------------------------------------------------------------- changing a published meeting
+
+class ScheduleConflict(Exception):
+    pass
+
+
+def _blocking(meeting):
+    return {(c['kind'], c['detail'], tuple(sorted(c['match_ids']))): c for c in meeting_conflicts(meeting)
+            if (c['hard'] and c['kind'] != 'unscheduled') or c['kind'] == 'window'}
+
+
+@contextmanager
+def guard_published(meeting):
+    """Undo the enclosed change if it gives a published meeting a new clash."""
+    with transaction.atomic():
+        before = Meeting.objects.get(pk=meeting.pk)
+        had = _blocking(before) if before.is_published else {}
+        yield before
+        if before.is_published:
+            new = [c for k, c in _blocking(Meeting.objects.get(pk=meeting.pk)).items() if k not in had]
+            if new:
+                raise ScheduleConflict('; '.join(f"{c['time']} {c['detail']}".strip() for c in new[:3]))
+
+
+def move_match(match, old, meeting, slot, court):
+    """Put a match in a slot of ``meeting`` (formerly ``old``), noting the move for players."""
+    new_time = meeting.slot_time(slot) if slot is not None else None
+    moved = (old.date, match.start_time, match.court) != (meeting.date, new_time, court)
+    if moved and old.is_published and match.slot_index is not None:
+        day = f'{old.date:%b} {old.date.day} ' if old.date != meeting.date else ''
+        match.was_rescheduled = True
+        match.reschedule_note = f'Moved from {day}{fmt_time(match.start_time)} court {match.court}'
+    match.slot_index, match.court, match.start_time = slot, court, new_time
+
+
+def sync_times(meeting, old, **only):
+    """After settings change, give every unplayed match the time its slot now has."""
+    for m in meeting.matches.filter(status=Match.SCHEDULED, slot_index__isnull=False, **only):
+        if (m.start_time, old.date) != (meeting.slot_time(m.slot_index), meeting.date):
+            move_match(m, old, meeting, m.slot_index, m.court)
+            m.save(update_fields=['start_time', 'was_rescheduled', 'reschedule_note'])
+
+
+def save_settings(meeting, save):
+    """Save planner settings. A published meeting refuses settings its schedule cannot keep."""
+    with guard_published(meeting) as before:
+        save()
+        sync_times(Meeting.objects.get(pk=meeting.pk), before)
+    Meeting.objects.filter(pk=meeting.pk).update(proposal=None)      # it was based on the old settings
 
 
 def publish_meeting(meeting):
@@ -455,7 +510,9 @@ def meeting_grid(meeting, include_unpublished=True):
         playing = {eid for m in ms for eid in m.entry_ids()}
         out = [e for roster in rosters.values() for e in roster if e.pk not in playing] if ms else []
         courts = {m.court: m for m in ms}
-        rows.append({'slot': slot, 'time': meeting.slot_time(slot), 'matches': ms,
+        # Finished rows show when they were really played, even if the start time changed later.
+        played = ms and all(m.is_done and m.start_time for m in ms)
+        rows.append({'slot': slot, 'time': ms[0].start_time if played else meeting.slot_time(slot), 'matches': ms,
                      'by_court': [courts.get(c) for c in range(1, meeting.courts + 1)],
                      'sitting_out': out, 'in_window': slot < meeting.slot_count})
     while rows and not rows[-1]['matches'] and not rows[-1]['in_window']:

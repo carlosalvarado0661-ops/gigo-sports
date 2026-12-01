@@ -1,6 +1,7 @@
-from datetime import date, time
+from datetime import time, timedelta
 
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 
 from events.models import Division, Event, EventRole, Meeting, MeetingPlan
 from events.services import registration, scheduling
@@ -18,7 +19,7 @@ def make_user(key, name=None, organizer=False):
 
 
 def make_event(director, **kw):
-    defaults = dict(name='Test League', kind=Event.KIND_LEAGUE, venue='Test Courts', start_date=date(2026, 12, 1),
+    defaults = dict(name='Test League', kind=Event.KIND_LEAGUE, venue='Test Courts', start_date=timezone.localdate() + timedelta(days=30),
                     status=Event.STATUS_UPCOMING, registration_status=Event.REG_OPEN)
     defaults.update(kw)
     return Event.objects.create(director=director, **defaults)
@@ -50,7 +51,7 @@ def add_players(division, n, prefix='s'):
 
 
 def make_meeting(event, number=1, courts=4, start=time(18), end=time(20), slot=20, rest=0, day=None, **plan):
-    m = Meeting.objects.create(event=event, number=number, date=day or date(2026, 12, number), start_time=start,
+    m = Meeting.objects.create(event=event, number=number, date=day or timezone.localdate() + timedelta(days=number), start_time=start,
                                end_time=end, courts=courts, slot_minutes=slot, rest_minutes=rest)
     scheduling.ensure_plans(m)
     if plan:

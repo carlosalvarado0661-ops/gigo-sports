@@ -10,14 +10,16 @@
   {% else %}<div class="field choices"><label>{{ form.slot.label }}</label>{{ form.slot }}{{ form.slot.errors }}</div>{% endif %}
   <p><label for="{{ form.substitute.id_for_label }}">{{ form.substitute.label }}</label>{{ form.substitute }}{{ form.substitute.errors }}</p>
   {% if preview %}
-    <input type="hidden" name="confirm" value="1">
+    {% if not preview.blocked %}<input type="hidden" name="confirm" value="1">{% endif %}
     <div class="card callout flat">
       <h3 class="mt0">Preview</h3>
       <p><strong>{{ preview.old_name }}</strong> → <strong>{{ preview.new_name }}</strong></p>
       <p>{{ preview.future|length }} future match{{ preview.future|length|pluralize:"es" }} will use the new lineup. {{ preview.completed|length }} completed match{{ preview.completed|length|pluralize:"es" }} keep{{ preview.completed|length|pluralize:"s," }} the original players.</p>
       {% for m in preview.future %}{% match_card m %}{% endfor %}
     </div>
-    <button class="btn" type="submit">Apply substitution</button>
+    {% for c in preview.clashes %}<p class="{% if c.hard %}bad{% else %}warn{% endif %}"><strong>{% if c.hard %}Double booking{% else %}Check{% endif %}:</strong> {{ c.text }}</p>{% endfor %}
+    {% if preview.blocked %}<p class="muted">Move one of these matches or choose someone else, then preview again.</p><button class="btn" type="submit" name="confirm" value="0">Preview again</button>
+    {% else %}<button class="btn" type="submit">Apply substitution</button>{% endif %}
   {% else %}
     <button class="btn" type="submit">Preview affected matches</button>
   {% endif %}

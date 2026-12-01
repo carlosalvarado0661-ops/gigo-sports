@@ -1,4 +1,5 @@
 """Organizer dashboard: directors and co-admins run events here, not in Django Admin."""
+import copy
 from datetime import timedelta
 
 from django.contrib import messages
@@ -16,7 +17,8 @@ from .forms import (DivisionForm, EventForm, MatchEditForm, MeetingForm, PlanFor
                     ScoreForm, StaffEntryForm, StaffForm, SubstituteForm)
 from .models import Division, Entry, Event, EventRole, Match, Meeting, MeetingPlan, RequestedPairing, ScoreAudit
 from .permissions import can_change_staff, can_manage, is_organizer, manager_required, roles_for, scorekeeper_required
-from .services import playoffs, registration, roster, scheduling
+from .services import playoffs, proposals, registration, roster, scheduling
+from .services.dates import focus_meeting, today
 from .services.lineups import snapshot_lineup
 from .services.scheduling import fmt_time
 from .views import invite_url
@@ -100,7 +102,11 @@ def event_quick(request, event):
     if what == 'registration':
         event.registration_status = Event.REG_CLOSED if event.registration_status == Event.REG_OPEN else Event.REG_OPEN
         event.save(update_fields=['registration_status'])
-        messages.success(request, f'Registration is now {event.get_registration_status_display().lower()}.')
+        if event.has_ended and event.registration_status == Event.REG_OPEN:
+            messages.warning(request, 'Registration stays closed because the event’s last day has passed. '
+                                      'Change the event dates to open it again.')
+        else:
+            messages.success(request, f'Registration is now {event.get_registration_status_display().lower()}.')
     elif what == 'status' and request.POST.get('value') in dict(Event.STATUS_CHOICES):
         event.status = request.POST['value']
         event.save(update_fields=['status'])
@@ -191,6 +197,7 @@ def substitute_view(request, event, entry_id):
                                           f'Now: {new.name}.')
                 return redirect('events:org_roster', slug=event.slug)
             preview = roster.substitute_preview(entry, form.cleaned_data['slot'], form.cleaned_data['substitute'])
+            preview['blocked'] = any(c['hard'] for c in preview['clashes'])
         except roster.RosterError as exc:
             messages.error(request, str(exc))
     return render(request, 'events/organize/substitute.html', {'event': event, 'entry': entry, 'form': form,
@@ -234,20 +241,36 @@ def meeting_planner(request, event, number):
     meeting = _get_meeting(event, number)
     scheduling.ensure_plans(meeting)
     plans = list(meeting.plans.select_related('division').order_by('division__level', 'division__category'))
-    mform = MeetingForm(request.POST or None, instance=meeting, prefix='m')
-    pforms = [PlanForm(request.POST or None, instance=p, prefix=f'p{p.pk}') for p in plans]
+    proposal = meeting.proposal if meeting.is_published else None
+    if proposal and request.method != 'POST':      # keep showing what the director proposed
+        mform, pforms, overrides, mv = _proposed_forms(meeting, plans, proposal)
+    else:
+        mform = MeetingForm(request.POST or None, instance=meeting, prefix='m')
+        pforms = [PlanForm(request.POST or None, instance=p, prefix=f'p{p.pk}') for p in plans]
+        overrides = mv = None
     if request.method == 'POST':
         if mform.is_valid() and all(f.is_valid() for f in pforms):
-            with transaction.atomic():
+            def save():
                 mform.save()
                 for f in pforms:
                     f.save()
-            messages.success(request, f'{meeting.title} settings saved (this meeting only).')
-            if request.POST.get('then') == 'generate':
-                return _do_generate(request, event, meeting)
-            return redirect('events:org_meeting', slug=event.slug, number=meeting.number)
-        messages.error(request, 'Please fix the highlighted fields.')
-    analysis = scheduling.analyze_meeting(meeting)
+            if request.POST.get('then') == 'generate' and meeting.is_published:
+                return _do_generate(request, event, meeting, save)
+            try:
+                scheduling.save_settings(meeting, save)
+            except scheduling.ScheduleConflict as exc:
+                messages.error(request, f'Not saved, because players can already see this schedule: {exc}. '
+                                        f'Use “Preview new schedule” instead.')
+                meeting = _get_meeting(event, number)      # show the live week; the forms keep what was typed
+            else:
+                messages.success(request, f'{meeting.title} settings saved (this meeting only).')
+                if request.POST.get('then') == 'generate':
+                    return _do_generate(request, event, meeting)
+                return redirect('events:org_meeting', slug=event.slug, number=meeting.number)
+        else:
+            messages.error(request, 'Please fix the highlighted fields.')
+            meeting = _get_meeting(event, number)
+    analysis = scheduling.analyze_meeting(meeting, overrides, mv)
     grid = scheduling.meeting_grid(meeting)
     conflicts = scheduling.meeting_conflicts(meeting)
     a_by_plan = {d['plan_id']: d for d in analysis['divisions']}
@@ -257,11 +280,53 @@ def meeting_planner(request, event, number):
     done = meeting.matches.filter(status__in=Match.DONE_STATUSES).count()
     return render(request, 'events/organize/planner.html', {
         'event': event, 'meeting': meeting, 'mform': mform, 'plan_rows': plan_rows, 'analysis': analysis,
-        'grid': grid, 'conflicts': conflicts, 'report': meeting.report or {},
+        'grid': grid, 'conflicts': conflicts, 'report': (proposal or {}).get('report') or meeting.report or {},
+        'proposal': proposal, 'proposal_rows': _proposal_rows(proposal),
         'hard_conflicts': [c for c in conflicts if c['hard']],
         'meetings': event.meetings.order_by('number'), 'done_count': done,
         'match_count': meeting.matches.exclude(status=Match.CANCELLED).count(),
     })
+
+
+def _proposed_forms(meeting, plans, proposal):
+    shown = copy.copy(meeting)
+    for f, value in proposal['settings'].items():
+        setattr(shown, f, Meeting._meta.get_field(f).to_python(value))
+    pforms, overrides = [], {}
+    for p in plans:
+        values = proposal['plans'].get(str(p.pk), {})
+        plan, absent = copy.copy(p), values.get('absent', [])
+        for f in proposals.PLAN:
+            if f in values:
+                setattr(plan, f, values[f])
+        pforms.append(PlanForm(instance=plan, prefix=f'p{p.pk}', initial={'absent': absent}))
+        overrides[p.pk] = {**{f: values[f] for f in proposals.PLAN if f in values},
+                           'roster_count': p.division.active_entries().exclude(pk__in=absent).count()}
+    mv = {'courts': shown.courts, 'window': shown.window_minutes, 'slot': shown.slot_minutes, 'rest': shown.rest_minutes}
+    return MeetingForm(instance=shown, prefix='m'), pforms, overrides, mv
+
+
+def _proposal_rows(proposal):
+    rows = {}
+    for m in (proposal or {}).get('matches', []):
+        rows.setdefault(m['time'] or 'Unscheduled', []).append(m)
+    return list(rows.items())
+
+
+@require_POST
+@manager_required
+def meeting_proposal(request, event, number):
+    meeting = _get_meeting(event, number)
+    if request.POST.get('action') == 'publish':
+        try:
+            proposals.publish(meeting)
+            messages.success(request, f'{meeting.title} updated. Players now see the new schedule.')
+        except proposals.ProposalError as exc:
+            messages.error(request, str(exc))
+    else:
+        proposals.discard(meeting)
+        messages.info(request, 'Proposed changes discarded. The published schedule is unchanged.')
+    return redirect('events:org_meeting', slug=event.slug, number=meeting.number)
 
 
 @require_POST
@@ -302,7 +367,14 @@ def meeting_analyze(request, event, number):
     return JsonResponse(scheduling.analyze_meeting(meeting, overrides, mv))
 
 
-def _do_generate(request, event, meeting):
+def _do_generate(request, event, meeting, save=None):
+    if meeting.is_published:
+        proposal = proposals.propose(meeting, save)
+        if proposal['blocking']:
+            messages.warning(request, 'The new schedule has problems. Players still see the current one.')
+        else:
+            messages.success(request, 'New schedule ready to review. Players still see the current one until you publish it.')
+        return redirect(reverse('events:org_meeting', args=[event.slug, meeting.number]) + '#proposal')
     report = scheduling.generate_meeting(meeting)
     if report['problems']:
         messages.warning(request, 'Draft generated with problems — see the report below.')
@@ -323,8 +395,8 @@ def meeting_publish(request, event, number):
     meeting = _get_meeting(event, number)
     action = request.POST.get('action', 'publish')
     if action == 'unpublish':
-        meeting.status = Meeting.DRAFT
-        meeting.save(update_fields=['status'])
+        meeting.status, meeting.proposal = Meeting.DRAFT, None
+        meeting.save(update_fields=['status', 'proposal'])
         messages.info(request, f'{meeting.title} is hidden from players again.')
     elif action == 'complete':
         meeting.status = Meeting.COMPLETED
@@ -387,19 +459,22 @@ def match_edit(request, event, match_id):
     form = MatchEditForm(request.POST or None, instance=match)
     if request.method == 'POST' and form.is_valid():
         m = form.save(commit=False)
-        if m.slot_index is not None:
-            m.start_time = m.meeting.slot_time(m.slot_index)
-        else:
-            m.start_time = None
+        m.start_time = m.meeting.slot_time(m.slot_index) if m.slot_index is not None else None
         if match.meeting.is_published and before != (m.slot_index, m.court) and before[0] is not None:
             m.was_rescheduled = True
             if not m.reschedule_note:
                 m.reschedule_note = f'Moved from {fmt_time(match.meeting.slot_time(before[0]))} court {before[1]}'
-        m.save()
-        snapshot_lineup(m)
-        ScoreAudit.objects.create(match=m, user=request.user, action='edited',
-                                  old_value=f'slot {before[0]} court {before[1]}',
-                                  new_value=f'slot {m.slot_index} court {m.court}')
+        try:
+            with scheduling.guard_published(m.meeting):
+                m.save()
+                snapshot_lineup(m)
+                ScoreAudit.objects.create(match=m, user=request.user, action='edited',
+                                          old_value=f'slot {before[0]} court {before[1]}',
+                                          new_value=f'slot {m.slot_index} court {m.court}')
+        except scheduling.ScheduleConflict as exc:
+            form.add_error(None, f'Not saved, because players can already see this schedule: {exc}.')
+            return render(request, 'events/organize/match_form.html', {
+                'event': event, 'form': form, 'match': match, 'meeting': match.meeting})
         conflicts = [c for c in scheduling.meeting_conflicts(m.meeting) if m.pk in c['match_ids'] and c['hard']]
         if conflicts:
             messages.warning(request, 'Saved, but this creates a conflict: ' + '; '.join(
@@ -420,10 +495,15 @@ def match_add(request, event, number):
     if request.method == 'POST' and form.is_valid():
         m = form.save(commit=False)
         m.start_time = meeting.slot_time(m.slot_index) if m.slot_index is not None else None
-        m.save()
-        snapshot_lineup(m)
-        messages.success(request, 'Match added.')
-        return redirect(reverse('events:org_meeting', args=[event.slug, number]) + '#draft')
+        try:
+            with scheduling.guard_published(meeting):
+                m.save()
+                snapshot_lineup(m)
+        except scheduling.ScheduleConflict as exc:
+            form.add_error(None, f'Not added, because players can already see this schedule: {exc}.')
+        else:
+            messages.success(request, 'Match added.')
+            return redirect(reverse('events:org_meeting', args=[event.slug, number]) + '#draft')
     return render(request, 'events/organize/match_form.html', {'event': event, 'form': form, 'match': match,
                                                                 'meeting': meeting, 'adding': True,
                                                                 'division': division})
@@ -454,9 +534,9 @@ def court_view(request, event):
     number = _int_or_none(request.GET.get('meeting'))
     meeting = next((m for m in meetings if m.number == number), None)
     if meeting is None:
-        meeting = next((m for m in meetings if m.status == Meeting.PUBLISHED), None) or (meetings[-1] if meetings else None)
+        meeting = focus_meeting([m for m in meetings if m.is_published] or meetings)
     grid = scheduling.meeting_grid(meeting) if meeting else None
-    current = scheduling.current_round(meeting)[0] if meeting else None
+    current = scheduling.current_round(meeting)[0] if meeting and meeting.date == today() else None
     return render(request, 'events/organize/courts.html', {
         'event': event, 'meetings': meetings, 'meeting': meeting, 'grid': grid, 'current': current,
         'score_form': ScoreForm(), 'manage': manage,

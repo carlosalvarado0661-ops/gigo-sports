@@ -20,6 +20,7 @@
 
 {% if info.match %}{% include "events/partials/next_match.html" with label="Next up" %}{% else %}<div class="card callout">{{ info.message }}</div>{% endif %}
 
+{% if info.overdue %}<div class="card warn">{{ info.overdue }} earlier match{{ info.overdue|pluralize:"es" }} still {{ info.overdue|pluralize:"has,have" }} no result. Ask the director if you are not sure what happened.</div>{% endif %}
 {% for meeting, times in byes %}
   {% if times %}<div class="card flat"><strong>{{ meeting.title }} byes:</strong> you sit out at {% for t in times %}{{ t|t12 }}{% if not forloop.last %}, {% endif %}{% endfor %}.</div>{% endif %}
 {% endfor %}

@@ -6,6 +6,7 @@ from django.db.models import Q
 
 from ..models import Entry, Event, Match, Meeting
 from . import scheduling
+from .dates import focus_meeting, today
 from .standings import division_standings
 
 
@@ -32,40 +33,59 @@ def _sort_key(m):
 
 
 def next_match_info(user, event):
-    """What a player needs: next time, court, partner, opponents — or why not."""
+    """What a player needs: next time, court, partner, opponents — or why not.
+
+    Only matches from today on can be next. Older ones without a result are
+    counted as overdue, and published weeks the player sits out are byes.
+    """
     entries = [e for e in user_entries(user) if e.division.event_id == event.pk]
     if not entries:
         return None
-    published = [m for m in user_matches(user, event)
-                 if m.status == Match.SCHEDULED and (m.meeting is None or m.meeting.is_published)]
-    published.sort(key=_sort_key)
-    info = {'entries': entries, 'match': None, 'partner': [], 'opponents': [], 'message': ''}
-    if published:
-        m = published[0]
+    day = today()
+    everything = list(user_matches(user, event))
+    waiting = [m for m in everything
+               if m.status == Match.SCHEDULED and (m.meeting is None or m.meeting.is_published)]
+    upcoming = sorted((m for m in waiting if m.meeting is None or m.meeting.date >= day), key=_sort_key)
+    info = {'entries': entries, 'match': None, 'partner': [], 'opponents': [], 'message': '',
+            'overdue': len(waiting) - len(upcoming), 'byes': []}
+    playing_in = {m.meeting_id for m in everything}
+    divisions = {e.division_id for e in entries}
+    for meeting in event.meetings.filter(status=Meeting.PUBLISHED, date__gte=day).order_by('date', 'number'):
+        if upcoming and upcoming[0].meeting and meeting.date >= upcoming[0].meeting.date:
+            break
+        if meeting.pk not in playing_in and meeting.matches.filter(
+                division__in=divisions).exclude(status=Match.CANCELLED).exists():
+            info['byes'].append(meeting)
+    if upcoming:
+        m = upcoming[0]
         side = m.user_side(user)
         mine = [l for l in m.lineup.all() if l.side == side]
         theirs = [l for l in m.lineup.all() if l.side != side]
         info.update(match=m, partner=[l.name for l in mine if l.user_id != user.pk],
                     opponents=[l.name for l in theirs])
-        # Byes in the same meeting before this match
         return info
-    drafts = Meeting.objects.filter(event=event, status=Meeting.DRAFT).exists()
-    upcoming_published = Meeting.objects.filter(event=event, status=Meeting.PUBLISHED).exists()
-    if upcoming_published:
-        info['message'] = ("You have a bye — no matches for you in the published schedule. "
-                           "Check back when the next week is published.")
-    elif drafts or not event.meetings.exists():
-        info['message'] = 'The schedule is not published yet. Your matches will appear here when the director publishes it.'
+    if event.status == Event.STATUS_COMPLETED or event.has_ended:
+        info['message'] = 'This event has finished.'
+    elif info['byes']:
+        when = ', '.join(f"{b.title} ({b.date:%b} {b.date.day})" for b in info['byes'])
+        info['message'] = f'You have a bye in {when}. Your next match will appear when its schedule is published.'
+    elif event.meetings.filter(status=Meeting.DRAFT, date__gte=day).exists() or not event.meetings.exists():
+        info['message'] = ('Your next matches are not published yet.' if playing_in & _published_ids(event) else
+                           'The schedule is not published yet. Your matches will appear here when the director publishes it.')
     else:
-        info['message'] = 'No upcoming matches.'
+        info['message'] = 'You have no more matches scheduled.'
     return info
+
+
+def _published_ids(event):
+    return set(event.meetings.exclude(status=Meeting.DRAFT).values_list('pk', flat=True))
 
 
 def meeting_byes(user, meeting):
     """Slot times where the user sits out inside a published meeting."""
     times = []
     mine = set(Match.objects.filter(meeting=meeting, lineup__user=user).values_list('slot_index', flat=True))
-    used = set(Match.objects.filter(meeting=meeting).exclude(slot_index__isnull=True)
+    used = set(Match.objects.filter(meeting=meeting).exclude(slot_index__isnull=True).exclude(status=Match.CANCELLED)
                .values_list('slot_index', flat=True))
     for s in sorted(used):
         if s not in mine:
@@ -76,19 +96,21 @@ def meeting_byes(user, meeting):
 def live_events(request, sport):
     from ..permissions import can_view
     out = []
-    for event in Event.objects.filter(sport=sport, status=Event.STATUS_LIVE).order_by('start_date'):
-        if not can_view(request, event) or (event.visibility != Event.VIS_PUBLIC
+    for event in (Event.objects.filter(sport=sport, status=Event.STATUS_LIVE).order_by('start_date')
+                  .prefetch_related('meetings')):
+        if not event.is_live_now or not can_view(request, event) or (event.visibility != Event.VIS_PUBLIC
                                             and not _is_in(request.user, event)):
             continue
-        meeting = (event.meetings.filter(status__in=[Meeting.PUBLISHED, Meeting.COMPLETED])
-                   .order_by('-date', '-number').first())
-        slot, matches = scheduling.current_round(meeting) if meeting else (None, [])
+        meeting = focus_meeting([m for m in event.meetings.all() if m.is_published])
+        is_today = bool(meeting and meeting.date == today())
+        slot, matches = scheduling.current_round(meeting) if is_today else (None, [])
         leaders = []
         for d in event.divisions.all():
             rows = division_standings(d)[:3]
             if rows and any(r.played for r in rows):
                 leaders.append((d, rows))
-        out.append({'event': event, 'meeting': meeting, 'slot': slot,
+        out.append({'event': event, 'meeting': meeting, 'is_today': is_today,
+                    'upcoming': bool(meeting and meeting.date > today()), 'slot': slot,
                     'time': meeting.slot_time(slot) if meeting and slot is not None else None,
                     'matches': matches, 'leaders': leaders})
     return out
@@ -105,8 +127,12 @@ def open_for_registration(sport):
     qs = (Event.objects.filter(sport=sport, visibility=Event.VIS_PUBLIC, registration_status=Event.REG_OPEN,
                                status__in=[Event.STATUS_UPCOMING, Event.STATUS_LIVE])
           .order_by('start_date', 'name').prefetch_related('divisions', 'meetings'))
+    day = today()
     for event in qs:
-        first = event.meetings.order_by('date', 'start_time').first()
+        if not event.is_registration_open:      # its last day has passed
+            continue
+        by_date = sorted(event.meetings.all(), key=lambda m: (m.date, m.start_time))
+        first = next((m for m in by_date if m.date >= day), by_date[-1] if by_date else None)
         divisions = list(event.divisions.all())
         groups.setdefault(event.start_date, []).append({'event': event, 'divisions': divisions,
                                                         'first_meeting': first})

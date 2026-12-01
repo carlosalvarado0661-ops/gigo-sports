@@ -19,6 +19,7 @@ from .models import Division, Entry, Event, Match, Meeting, Sport
 from .permissions import (can_keep_score, can_manage, can_submit_score, can_view, can_view_match, get_viewable_event,
                           grant_invite)
 from .services import partners, players, registration, scheduling, scoring
+from .services.dates import focus_meeting, today
 from .services.standings import division_standings
 
 
@@ -63,8 +64,9 @@ def public_events(request):
             Q(divisions__entries__player1=request.user) | Q(divisions__entries__player2=request.user))
         visible = (visible | mine.exclude(status=Event.STATUS_DRAFT)).distinct()
     by_status = {s: [] for s in ('live', 'upcoming', 'completed')}
-    for e in visible.filter(sport=sport).order_by('start_date', 'name'):
-        by_status.setdefault(e.status, []).append(e)
+    for e in visible.filter(sport=sport).order_by('start_date', 'name').prefetch_related('meetings'):
+        past = e.has_ended and not e.is_live_now
+        by_status['completed' if past else e.status].append(e)
     return render(request, 'events/public_events.html', {'by_status': by_status})
 
 
@@ -86,6 +88,7 @@ def invite(request, code):
     if event.is_registration_open:
         url = reverse('events:join', args=[event.slug])
         return sports.remember(redirect(f'{url}?d={division}' if division else url), event.sport)
+    messages.info(request, 'Registration is closed for this event. You can still follow it here.')
     return sports.remember(redirect(event), event.sport)
 
 
@@ -95,8 +98,9 @@ def event_detail(request, slug):
     meetings = list(event.meetings.order_by('number'))
     if not can_manage(request.user, event):
         meetings = [m for m in meetings if m.is_published]
-    live_meeting = next((m for m in reversed(meetings) if m.is_published), None)
-    slot, current = scheduling.current_round(live_meeting) if (live_meeting and event.status == 'live') else (None, [])
+    live_meeting = focus_meeting([m for m in meetings if m.is_published])
+    playing = live_meeting and event.status == Event.STATUS_LIVE and live_meeting.date == today()
+    slot, current = scheduling.current_round(live_meeting) if playing else (None, [])
     my_entries = [e for e in players.user_entries(request.user) if e.division.event_id == event.pk]
     context = {
         'event': event, 'divisions': divisions, 'meetings': meetings,
@@ -119,7 +123,7 @@ def event_schedule(request, slug, number=None):
     meetings = list(event.meetings.order_by('number'))
     visible = meetings if manager else [m for m in meetings if m.is_published]
     if number is None:
-        meeting = next((m for m in visible if m.status == Meeting.PUBLISHED), None) or (visible[-1] if visible else None)
+        meeting = focus_meeting([m for m in visible if m.is_published] or visible)
     else:
         meeting = next((m for m in visible if m.number == number), None)
         if meeting is None:

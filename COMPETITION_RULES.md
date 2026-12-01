@@ -100,7 +100,11 @@ The director picks one official basis per event (Settings → *Official ranking 
 ## Scheduling rules
 
 * No team, player, or court can be booked twice in the same slot. Players entered
-  in more than one division are checked across divisions.
+  in more than one division are checked across divisions, and across every
+  meeting of the event on the same day.
+* Clashes with a *different* event are only a warning. The other event is named
+  only when the same director runs it.
+* Guest partners have no account, so two guests with the same name are a warning.
 * The *minimum rest* setting is rounded up to whole slots.
 * Matches that do not fit are **never dropped**: they are saved as
   *Unscheduled* and publishing is blocked until they get a court and time.
@@ -122,7 +126,11 @@ The director picks one official basis per event (Settings → *Official ranking 
 | A playoff winner | cannot change after the next round is played (clear that round first) |
 
 Regenerating a week only replaces that week's **unplayed** matches; recorded
-results and other weeks are never touched.
+results and other weeks are never touched. In a published week the new schedule is
+a preview until the director publishes it.
+
+Registration closes by itself after the event's last day: the end date, or the
+last meeting if that is later.
 
 ## Playoffs
 

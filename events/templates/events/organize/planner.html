@@ -88,9 +88,9 @@
       </div>
       <div class="btn-row" style="margin-top:12px">
         <button class="btn light" type="submit" name="then" value="save">Save settings</button>
-        <button class="btn join" type="submit" name="then" value="generate" data-busy="Generating…">Save &amp; generate draft</button>
+        <button class="btn join" type="submit" name="then" value="generate" data-busy="Generating…">{% if meeting.status == 'draft' %}Save &amp; generate draft{% else %}Preview new schedule{% endif %}</button>
       </div>
-      {% if match_count and meeting.status != 'draft' %}<p class="muted" style="font-size:.85rem">Regenerating replaces unplayed matches in {{ meeting.title }} only. Recorded results and other weeks are never changed.</p>{% endif %}
+      {% if match_count and meeting.status != 'draft' %}<p class="muted" style="font-size:.85rem">Players keep seeing the current schedule until you publish the new one. Recorded results and other weeks are never changed.</p>{% endif %}
     </div>
   </aside>
 </form>
@@ -98,14 +98,32 @@
   <form id="rm-rp{{ rp.pk }}" method="post" action="{% url 'events:org_pairing_remove' event.slug meeting.number rp.pk %}" class="hide">{% csrf_token %}</form>
 {% endfor %}{% endfor %}
 
+{% if proposal %}
+<section id="proposal" class="card {% if proposal.blocking %}bad{% else %}callout{% endif %}" aria-label="Proposed changes">
+  <h2 class="mt0">Proposed changes</h2>
+  <p>Players still see the current schedule. The settings and match counts on this page are the proposed ones.</p>
+  {% for b in proposal.blocking %}<p><strong>Must fix:</strong> {{ b }}</p>{% endfor %}
+  {% for s in proposal.report.suggestions %}<div class="suggestion">{{ s.text }}</div>{% endfor %}
+  {% for time, items in proposal_rows %}
+    <p class="kicker" style="margin-top:12px">{{ time }}</p>
+    {% for m in items %}<p>{% if m.court %}Court {{ m.court }} · {% endif %}{{ m.label }}</p>{% endfor %}
+  {% endfor %}
+  <form method="post" action="{% url 'events:org_meeting_proposal' event.slug meeting.number %}" class="btn-row" style="margin-top:14px">
+    {% csrf_token %}
+    <button class="btn" name="action" value="publish" {% if proposal.blocking %}disabled{% endif %}>Publish these changes</button>
+    <button class="btn light" name="action" value="discard">Discard</button>
+  </form>
+</section>
+{% endif %}
+
 <section id="draft">
-  <div class="section-head"><h2>Draft schedule</h2>
+  <div class="section-head"><h2>{% if meeting.status == 'draft' %}Draft schedule{% else %}Current schedule, as players see it{% endif %}</h2>
     <div class="btn-row">
       {% for row in plan_rows %}<a class="btn small light" href="{% url 'events:org_match_add' event.slug meeting.number %}?division={{ row.plan.division.pk }}">Add {{ row.plan.division.name }} match</a>{% endfor %}
     </div>
   </div>
 
-  {% if report.problems %}
+  {% if report.problems and not proposal %}
     <div class="card bad">
       <h3 class="mt0">Generation report: needs attention</h3>
       {% for p in report.problems %}<p>{{ p }}</p>{% endfor %}
@@ -116,7 +134,7 @@
     <div class="grid two">
     {% for d in report.divisions %}
       <div class="card">
-        <h3 class="mt0">{{ d.division }}: requested vs scheduled</h3>
+        <h3 class="mt0">{{ d.division }}: requested vs scheduled{% if proposal %} (proposed){% endif %}</h3>
         <p class="equation">{{ d.scheduled_total }} of {{ d.requested_total }} matches scheduled{% if d.unplaced %} · <span class="bad">{{ d.unplaced }} unscheduled</span>{% endif %}</p>
         {% for n in d.notes %}<p class="warn">{{ n }}</p>{% endfor %}
         <div class="table-wrap"><table class="data">

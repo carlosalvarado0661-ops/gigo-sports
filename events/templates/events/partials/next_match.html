@@ -5,6 +5,7 @@
   <dl>
     {% if info.partner %}<dt>Partner</dt><dd>{{ info.partner|join:" & " }}</dd>{% endif %}
     <dt>Opponents</dt><dd>{{ info.opponents|join:" & "|default:"To be decided" }}</dd>
+    {% if info.byes %}<dt>Bye</dt><dd>{% for b in info.byes %}{{ b.title }} ({{ b.date|date:"M j" }}){% if not forloop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
     {% if info.match.was_rescheduled %}<dt>Rescheduled</dt><dd>{{ info.match.reschedule_note }}</dd>{% endif %}
   </dl>
 </div>

@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from ..models import Entry, Match, ScoreAudit
 from ..permissions import match_is_public
-from . import scoring
+from . import overlaps, scoring
 from .lineups import snapshot_lineup
 from .registration import RegistrationError, find_entry_for, release_invites, resolve_partner
 
@@ -113,7 +113,8 @@ def substitute_preview(entry, slot, text):
     else:
         old_name = entry.partner_display or 'TBD'
     return {'slot': slot, 'user': user, 'name': name, 'new_name': new_name, 'old_name': old_name,
-            'future': future_matches(entry), 'completed': completed_matches(entry)}
+            'future': future_matches(entry), 'completed': completed_matches(entry),
+            'clashes': overlaps.member_clashes(future_matches(entry), user)}
 
 
 @transaction.atomic
@@ -121,6 +122,9 @@ def substitute(entry, slot, text, user):
     preview = substitute_preview(entry, slot, text)
     division = entry.division
     future = preview['future']
+    blocked = [c['text'] for c in preview['clashes'] if c['hard']]
+    if blocked:
+        raise RosterError('Double booking: ' + '; '.join(blocked))
     if preview['user']:
         release_invites(preview['user'], division)
         entry.refresh_from_db()

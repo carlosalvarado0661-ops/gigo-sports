@@ -123,10 +123,12 @@ addresses are fictional (`@example.com`).
    - The report names the constraint and suggests a concrete fix, e.g.
      "Extend the end time to 9:00 PM", "Use 2 courts", or "Reduce rest to 0 minutes".
 4. **Edit** any match: move its time or court, re-pair it, or add or remove matches.
-   Conflicts are checked on save.
+   In a published week, an edit that would double-book someone or a court is refused.
 5. **Publish** one week at a time. Publishing is blocked while there are overlaps
-   or unscheduled matches. Regenerating a week keeps its recorded results and
-   never touches other weeks.
+   or unscheduled matches. Checks cover every meeting of the event on that day.
+6. **Change a published week** with **Preview new schedule**. Players keep seeing the
+   current schedule until you choose **Publish these changes**. Recorded results are kept
+   and other weeks are never touched. Moved matches are marked *Rescheduled*.
 
 ## Project layout
 

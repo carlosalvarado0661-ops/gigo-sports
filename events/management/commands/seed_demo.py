@@ -6,11 +6,12 @@
 All demo accounts use @example.com addresses and the same password.
 """
 import random
-from datetime import date, time
+from datetime import time, timedelta
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.db import transaction
+from django.utils import timezone
 
 from events.models import Division, Entry, Event, EventRole, Match, Meeting, MeetingPlan
 from events.services import playoffs, registration, scheduling, scoring
@@ -90,6 +91,8 @@ class Command(BaseCommand):
 
     def _create(self):
         rng = random.Random(2026)
+        now = timezone.localdate()
+        day = lambda n: now + timedelta(days=n)      # the demo is always current
         u = {key: self._user(key, name, organizer) for key, name, organizer in STAFF}
         self._user('admin', 'Site Admin', superuser=True)
         p = [self._user(f'p{i:02d}', name) for i, name in enumerate(PLAYER_NAMES, start=1)]
@@ -98,7 +101,7 @@ class Command(BaseCommand):
         # 1. Multiweek league: Week 1 played, Week 2 live, Week 3 draft --------------
         league = Event.objects.create(
             name='Riverside Tuesday League', kind=Event.KIND_LEAGUE, venue='Riverside Park Courts',
-            address='400 Riverside Dr', start_date=date(2026, 11, 17), end_date=date(2026, 12, 15),
+            address='400 Riverside Dr', start_date=day(-7), end_date=day(21),
             status=Event.STATUS_LIVE, registration_status=Event.REG_CLOSED, director=director,
             player_scoring=True, description='Six fixed teams, four courts, 6–8 PM. Targets change week to week.')
         EventRole.objects.create(event=league, user=u['coadmin'], role=EventRole.COADMIN)
@@ -108,7 +111,7 @@ class Command(BaseCommand):
         pairs = [(pat, p[0])] + [(p[i], p[i + 1]) for i in range(2, 12, 2)]
         for a, b in pairs:
             registration.register(a, mixed, partner=b.email, by_staff=True)
-        w1 = Meeting.objects.create(event=league, number=1, date=date(2026, 11, 17), start_time=time(18),
+        w1 = Meeting.objects.create(event=league, number=1, date=day(-7), start_time=time(18),
                                     end_time=time(20), courts=4, slot_minutes=20)
         scheduling.ensure_plans(w1)
         MeetingPlan.objects.filter(meeting=w1).update(rule='count', matches_per_entry=2, total_matches=None)
@@ -119,7 +122,7 @@ class Command(BaseCommand):
         w1.save()
 
         w2 = scheduling.copy_meeting(w1)
-        w2.date = date(2026, 11, 24)
+        w2.date = day(0)
         w2.save()
         MeetingPlan.objects.filter(meeting=w2).update(matches_per_entry=3, rematch_policy='avoid_league')
         scheduling.generate_meeting(w2)
@@ -132,7 +135,7 @@ class Command(BaseCommand):
         # 2. Scramble with one spot left (Pat can join → 8 players → full rotation) ----
         scramble = Event.objects.create(
             name='Saturday Scramble Social', kind=Event.KIND_TOURNAMENT, venue='McLane Student Life Center',
-            address='209 Speight Ave, Waco, TX 76706', start_date=date(2026, 11, 28), status=Event.STATUS_UPCOMING,
+            address='209 Speight Ave, Waco, TX 76706', start_date=day(4), status=Event.STATUS_UPCOMING,
             registration_status=Event.REG_OPEN, director=director,
             description='Rotate partners every round: with 8 players everyone partners everyone exactly once. '
                         'Fictional demo event, not run by the venue.')
@@ -140,14 +143,14 @@ class Command(BaseCommand):
                                        format=Division.SCRAMBLE, capacity=8)
         for player in p[12:19]:
             registration.register(player, sdiv, by_staff=True)
-        sm = Meeting.objects.create(event=scramble, number=1, date=date(2026, 11, 28), start_time=time(9),
+        sm = Meeting.objects.create(event=scramble, number=1, date=day(4), start_time=time(9),
                                     end_time=time(11, 20), courts=2, slot_minutes=20)
         scheduling.ensure_plans(sm)
 
         # 3. Tournament open for registration, two divisions, shared players ------------
         classic = Event.objects.create(
             name='Fall Classic Doubles', kind=Event.KIND_TOURNAMENT, venue='Lakeview Athletic Club',
-            address='88 Shore Rd', start_date=date(2026, 12, 5), status=Event.STATUS_UPCOMING,
+            address='88 Shore Rd', start_date=day(11), status=Event.STATUS_UPCOMING,
             registration_status=Event.REG_OPEN, director=director, ranking_basis='wins',
             description='Round robin, then a top-4 bracket in Advanced Men’s.')
         adv = Division.objects.create(event=classic, level='advanced', category='mens',
@@ -158,7 +161,7 @@ class Command(BaseCommand):
             registration.register(p[i], adv, partner=p[i + 1].email, by_staff=True)
         registration.register(p[19], women, partner=p[20].email, by_staff=True)  # p20 also in Advanced Men's
         registration.register(p[21], women, partner=p[22].email, by_staff=True)
-        cm = Meeting.objects.create(event=classic, number=1, date=date(2026, 12, 5), start_time=time(8),
+        cm = Meeting.objects.create(event=classic, number=1, date=day(11), start_time=time(8),
                                     end_time=time(12), courts=4, slot_minutes=25, rest_minutes=0)
         scheduling.ensure_plans(cm)
         MeetingPlan.objects.filter(meeting=cm).update(rule='rr1')
@@ -166,13 +169,13 @@ class Command(BaseCommand):
         # 4. Completed tournament: round robin → reviewed seeds → final → champion -------
         harvest = Event.objects.create(
             name='Harvest Cup', kind=Event.KIND_TOURNAMENT, venue='Riverside Park Courts',
-            start_date=date(2026, 11, 7), status=Event.STATUS_LIVE, registration_status=Event.REG_CLOSED,
+            start_date=day(-17), status=Event.STATUS_LIVE, registration_status=Event.REG_CLOSED,
             director=director)
         hdiv = Division.objects.create(event=harvest, level='intermediate', category='mens',
                                        format=Division.FIXED, capacity=4, playoff_size=2)
         for i in range(4, 12, 2):
             registration.register(p[i], hdiv, partner=p[i + 1].email, by_staff=True)
-        hm = Meeting.objects.create(event=harvest, number=1, date=date(2026, 11, 7), start_time=time(9),
+        hm = Meeting.objects.create(event=harvest, number=1, date=day(-17), start_time=time(9),
                                     end_time=time(11), courts=2, slot_minutes=20)
         scheduling.ensure_plans(hm)
         MeetingPlan.objects.filter(meeting=hm).update(rule='rr1')
@@ -192,7 +195,7 @@ class Command(BaseCommand):
         # 5. Private event reachable only by invitation ---------------------------------
         private = Event.objects.create(
             name='Members Night Scramble', kind=Event.KIND_TOURNAMENT, venue='Oak Hollow Club (members)',
-            start_date=date(2026, 12, 2), status=Event.STATUS_UPCOMING, registration_status=Event.REG_OPEN,
+            start_date=day(8), status=Event.STATUS_UPCOMING, registration_status=Event.REG_OPEN,
             visibility=Event.VIS_PRIVATE, director=director, join_code='MEMB26')
         pdiv = Division.objects.create(event=private, level='advanced', category='mixed',
                                        format=Division.SCRAMBLE, capacity=12)
