@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Prefetch, Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -121,17 +121,18 @@ def event_edit(request, event):
 @manager_required
 def event_hub(request, event):
     divisions = []
-    for d in event.divisions.all():
+    for d in event.divisions.with_spots():
         divisions.append({'d': d, 'taken': d.spots_taken, 'invite': invite_url(request, event, d)})
     meetings = []
-    for m in event.meetings.order_by('number'):
-        qs = m.matches.exclude(status=Match.CANCELLED)
-        meetings.append({'m': m, 'total': qs.count(), 'done': qs.filter(status__in=Match.DONE_STATUSES).count(),
-                         'unplaced': qs.filter(slot_index__isnull=True, status=Match.SCHEDULED).count()})
+    for m in event.meetings.order_by('number').annotate(
+            total=Count('matches', filter=~Q(matches__status=Match.CANCELLED)),
+            done=Count('matches', filter=Q(matches__status__in=Match.DONE_STATUSES)),
+            unplaced=Count('matches', filter=Q(matches__slot_index__isnull=True, matches__status=Match.SCHEDULED))):
+        meetings.append({'m': m, 'total': m.total, 'done': m.done, 'unplaced': m.unplaced})
     return render(request, 'events/organize/event_hub.html', {
         'event': event, 'divisions': divisions, 'meetings': meetings,
         'invite_url': invite_url(request, event),
-        'disputes': event.matches.filter(disputed=True).select_related('meeting', 'division').prefetch_related('lineup'),
+        'disputes': event.matches.filter(disputed=True).with_names(),
         'roles': roles_for(request.user, event),
     })
 
@@ -183,8 +184,9 @@ def division_form(request, event, division_id=None):
 @manager_required
 def roster_view(request, event):
     divisions = []
-    for d in event.divisions.all():
-        entries = list(d.entries.select_related('player1', 'player2').order_by('status', 'spot'))
+    for d in event.divisions.with_spots():
+        entries = list(d.entries.with_names().select_related('replaces__division', 'replaces__player1__player',
+                                                             'replaces__player2__player').order_by('status', 'spot'))
         divisions.append({'d': d, 'entries': entries})
     form = StaffEntryForm(request.POST or None)
     if request.method == 'POST':
@@ -326,7 +328,8 @@ def meeting_planner(request, event, number):
     conflicts = scheduling.meeting_conflicts(meeting)
     a_by_plan = {d['plan_id']: d for d in analysis['divisions']}
     plan_rows = [{'plan': p, 'form': f, 'analysis': a_by_plan.get(p.pk), 'pair_form': pair_forms[p.pk],
-                  'requested': list(p.requested.select_related('entry_a', 'entry_b'))}
+                  'requested': list(p.requested.prefetch_related(
+                      Prefetch('entry_a', queryset=Entry.objects.with_names()), Prefetch('entry_b', queryset=Entry.objects.with_names())))}
                  for p, f in zip(plans, pforms)]
     done = meeting.matches.filter(status__in=Match.DONE_STATUSES).count()
     return render(request, 'events/organize/planner.html', {
@@ -721,12 +724,12 @@ def playoffs_view(request, event, division_id):
             messages.error(request, str(exc))
         return redirect('events:org_playoffs', slug=event.slug, division_id=division.pk)
     state = playoffs.seeding_state(division)
-    bracket = list(division.matches.filter(stage=Match.PLAYOFF).select_related('a1', 'b1', 'meeting')
-                   .prefetch_related('lineup').order_by('playoff_round', 'bracket_position'))
+    bracket = list(division.matches.filter(stage=Match.PLAYOFF).with_names()
+                  .order_by('playoff_round', 'bracket_position'))
     from competition.playoffs import round_name
     for m in bracket:
         m.round_label = round_name(division.playoff_size, m.playoff_round)
-    entries = {e.pk: e for e in division.entries.all()}
+    entries = {e.pk: e for e in division.entries.with_names()}
     tie_groups = []
     for r in state['rows']:
         if r.unresolved and list(r.tied_with) not in [g['ids'] for g in tie_groups]:

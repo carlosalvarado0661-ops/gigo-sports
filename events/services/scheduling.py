@@ -399,7 +399,7 @@ def generate_meeting(meeting, seed: int = 0) -> dict:
 
 def meeting_conflicts(meeting) -> list[dict]:
     matches = list(Match.objects.filter(meeting=meeting).exclude(status=Match.CANCELLED)
-                   .select_related('a1', 'a2', 'b1', 'b2'))
+                   .with_names())
     placed = [(m.pk, match_keys(m), m.slot_index, m.court) for m in matches]
     rest = targets.rest_slots(meeting.rest_minutes, meeting.slot_minutes)
     out = []
@@ -520,8 +520,7 @@ def copy_meeting(source: Meeting) -> Meeting:
 def meeting_grid(meeting, include_unpublished=True):
     """Rows of time slots for display: matches by court plus who sits out."""
     matches = list(Match.objects.filter(meeting=meeting).exclude(status=Match.CANCELLED)
-                   .select_related('a1', 'a2', 'b1', 'b2', 'division')
-                   .prefetch_related('lineup'))
+                   .with_names())
     rosters = {}
     for plan in meeting.plans.select_related('division'):
         rosters[plan.division_id] = plan.roster()
@@ -544,7 +543,7 @@ def meeting_grid(meeting, include_unpublished=True):
         rows.pop()
     unplaced = by_slot.get(None, [])
     cancelled = list(Match.objects.filter(meeting=meeting, status=Match.CANCELLED)
-                     .select_related('a1', 'a2', 'b1', 'b2', 'division').prefetch_related('lineup')
+                     .with_names()
                      .order_by('slot_index', 'court', 'pk'))
     return {'rows': rows, 'unplaced': unplaced, 'cancelled': cancelled, 'courts': list(range(1, meeting.courts + 1))}
 
@@ -556,6 +555,6 @@ def current_round(meeting):
     if pending is None:
         return None, []
     ms = list(Match.objects.filter(meeting=meeting, slot_index=pending).exclude(status=Match.CANCELLED)
-              .select_related('a1', 'a2', 'b1', 'b2', 'division').prefetch_related('lineup')
+              .with_names()
               .order_by('court'))
     return pending, ms

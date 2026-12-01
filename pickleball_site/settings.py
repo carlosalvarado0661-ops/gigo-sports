@@ -74,7 +74,8 @@ WSGI_APPLICATION = 'pickleball_site.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        # Another file name may be chosen (phone_test.py does), but always inside PickleballApp.
+        'NAME': BASE_DIR / (Path(os.environ.get('DJANGO_DB', '')).name or 'db.sqlite3'),
         'OPTIONS': {
             'transaction_mode': 'IMMEDIATE',
             'timeout': 20,

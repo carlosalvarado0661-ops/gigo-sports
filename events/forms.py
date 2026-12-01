@@ -120,7 +120,7 @@ class PlanForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         division = self.instance.division
-        self.fields['absent'].queryset = division.active_entries()
+        self.fields['absent'].queryset = division.active_entries().with_names()
         self.fields['absent'].label_from_instance = lambda e: e.name
         rules = [c for c in MeetingPlan.RULE_CHOICES
                  if (c[0] == 'rotation') == division.is_scramble or c[0] == 'count']
@@ -153,7 +153,7 @@ class RequestedPairingForm(forms.Form):
 
     def __init__(self, *args, division=None, **kwargs):
         super().__init__(*args, **kwargs)
-        qs = division.active_entries()
+        qs = division.active_entries().with_names()
         for f in ('entry_a', 'entry_b'):
             self.fields[f].queryset = qs
             self.fields[f].label_from_instance = lambda e: e.name
@@ -189,7 +189,7 @@ class MatchEditForm(forms.ModelForm):
             pk__in=[x for x in (self.instance.a1_id, self.instance.a2_id, self.instance.b1_id,
                                 self.instance.b2_id) if x])
         for f in ('a1', 'a2', 'b1', 'b2'):
-            self.fields[f].queryset = qs.distinct()
+            self.fields[f].queryset = qs.distinct().with_names()
             self.fields[f].label_from_instance = lambda e: e.name + ('' if e.is_active else ' (withdrawn)')
         if not division.is_scramble:
             del self.fields['a2']

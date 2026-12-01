@@ -5,7 +5,7 @@ import segno
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db.models import Count, Q
+from django.db.models import Count, Prefetch, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -18,7 +18,7 @@ from . import sports
 from .forms import JoinForm, ScoreForm
 from .models import Division, Entry, Event, Match, Meeting, Sport
 from .permissions import (can_keep_score, can_manage, can_submit_score, can_view, can_view_match, get_viewable_event,
-                          grant_invite)
+                          grant_invite, roles_for)
 from .services import partners, players, playoffs, registration, scheduling, scoring
 from .services.dates import focus_meeting, today
 from .services.standings import division_standings
@@ -65,7 +65,8 @@ def public_events(request):
             Q(divisions__entries__player1=request.user) | Q(divisions__entries__player2=request.user))
         visible = (visible | mine.exclude(status=Event.STATUS_DRAFT)).distinct()
     by_status = {s: [] for s in ('live', 'upcoming', 'completed')}
-    for e in visible.filter(sport=sport).order_by('start_date', 'name').prefetch_related('meetings', 'divisions'):
+    for e in visible.filter(sport=sport).order_by('start_date', 'name').prefetch_related(
+            'meetings', Prefetch('divisions', queryset=Division.objects.with_spots())):
         past = e.has_ended and not e.is_live_now
         by_status['completed' if past else e.status].append(e)
     return render(request, 'events/public_events.html', {'by_status': by_status})
@@ -95,7 +96,7 @@ def invite(request, code):
 
 def event_detail(request, slug):
     event = get_viewable_event(request, slug)
-    divisions = list(event.divisions.all())
+    divisions = list(event.divisions.with_spots())
     meetings = list(event.meetings.order_by('number'))
     if not can_manage(request.user, event):
         meetings = [m for m in meetings if m.is_published]
@@ -130,13 +131,14 @@ def event_schedule(request, slug, number=None):
         if meeting is None:
             raise Http404
     grid = scheduling.meeting_grid(meeting) if meeting else None
-    playoff_matches = list(event.matches.filter(stage=Match.PLAYOFF).select_related('a1', 'b1', 'division')
-                           .prefetch_related('lineup').order_by('division', 'playoff_round', 'bracket_position'))
+    playoff_matches = list(event.matches.filter(stage=Match.PLAYOFF).with_names()
+                          .order_by('division', 'playoff_round', 'bracket_position'))
     scorable = set()
     if request.user.is_authenticated and grid:
+        roles = roles_for(request.user, event)
         for row in grid['rows']:
             for m in row['matches']:
-                if can_submit_score(request.user, m)[0] or (m.is_done and can_keep_score(request.user, event)):
+                if can_submit_score(request.user, m, roles)[0] or (m.is_done and roles):
                     scorable.add(m.pk)
     return render(request, 'events/schedule.html', {
         'event': event, 'meetings': visible, 'meeting': meeting, 'grid': grid, 'scorable': scorable,
@@ -148,7 +150,8 @@ def event_schedule(request, slug, number=None):
 
 def event_standings(request, slug):
     event = get_viewable_event(request, slug)
-    divisions = list(event.divisions.all())
+    divisions = list(event.divisions.select_related('champion__division', 'champion__player1__player',
+                                                    'champion__player2__player'))
     if not divisions:
         return render(request, 'events/standings.html', {'event': event, 'divisions': []})
     try:
@@ -162,8 +165,8 @@ def event_standings(request, slug):
     bracket = []
     if division.seeds_published:
         rounds = {}
-        for m in (division.matches.filter(stage=Match.PLAYOFF).select_related('a1', 'b1')
-                  .prefetch_related('lineup').order_by('playoff_round', 'bracket_position')):
+        for m in (division.matches.filter(stage=Match.PLAYOFF).with_names()
+                 .order_by('playoff_round', 'bracket_position')):
             rounds.setdefault(m.playoff_round, []).append(m)
         from competition.playoffs import round_name
         bracket = [(round_name(division.playoff_size, r), ms) for r, ms in sorted(rounds.items())]
@@ -183,7 +186,7 @@ def join(request, slug):
         raise Http404
     request.current_sport = event.sport
     existing = [e for e in players.user_entries(request.user) if e.division.event_id == event.pk]
-    divisions = Division.objects.filter(event=event)
+    divisions = list(Division.objects.filter(event=event).with_spots())
     open_divs = [d for d in divisions if d.spots_remaining > 0]
     if not event.is_registration_open:
         messages.info(request, 'Registration is closed for this event. You can still follow it here.')

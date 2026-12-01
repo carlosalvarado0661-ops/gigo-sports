@@ -36,7 +36,7 @@ def results_for(division, meeting=None, stage=Match.POOL, entries=None):
 
 def division_standings(division, meeting=None):
     """Rows with `entry` attached, in rank order."""
-    entries = {e.pk: e for e in Entry.objects.filter(division=division).select_related('player1', 'player2', 'division')}
+    entries = {e.pk: e for e in Entry.objects.filter(division=division).with_names()}
     results = results_for(division, meeting, entries=entries)
     with_results = {p for r in results for p in r.side_a + r.side_b}
     participants = [e.pk for e in entries.values() if e.is_active or e.pk in with_results]

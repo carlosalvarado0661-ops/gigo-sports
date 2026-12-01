@@ -74,7 +74,7 @@ def propose(meeting, save=None):
                 'matches': [{'division_id': m.division_id, 'slot_index': m.slot_index, 'court': m.court,
                              **{s: getattr(m, s) for s in SIDES},
                              'label': str(m), 'time': scheduling.fmt_time(m.start_time)}
-                            for m in pool.order_by('slot_index', 'court', 'pk').select_related('a1', 'a2', 'b1', 'b2', 'division')],
+                            for m in pool.order_by('slot_index', 'court', 'pk').with_names()],
             }
             raise _Rollback
     except _Rollback:

@@ -109,7 +109,7 @@ def review(meeting, analysis=None, conflicts=None):
     by_plan = {d['plan_id']: d for d in analysis['divisions']}
     by_division = {}
     for m in (meeting.matches.filter(stage=Match.POOL).exclude(status=Match.CANCELLED)
-              .select_related('a1', 'a2', 'b1', 'b2')):
+              .with_names()):
         by_division.setdefault(m.division_id, []).append(m)
     divisions = [_division(p, by_plan[p.pk], by_division.get(p.division_id, []))
                  for p in meeting.plans.select_related('division', 'meeting').order_by('division__level', 'division__category')]

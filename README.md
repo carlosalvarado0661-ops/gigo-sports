@@ -38,15 +38,15 @@ environment at `.\djangovenv`.
 **Start from an empty database:** stop the server, delete the file, then migrate:
 `Remove-Item .\db.sqlite3`, then `.\djangovenv\Scripts\python.exe manage.py migrate`.
 
-**Try it on a phone on the same Wi-Fi (optional):**
+**Try it on a phone (optional):**
 
 ```powershell
-$env:DJANGO_EXTRA_HOSTS = "192.168.1.50"   # your PC's IP address (see: ipconfig)
-.\djangovenv\Scripts\python.exe manage.py runserver 0.0.0.0:8000
+.\djangovenv\Scripts\python.exe phone_test.py
 ```
 
-Windows Firewall may ask for permission the first time. Then open
-`http://192.168.1.50:8000/` on the phone, using your PC's address.
+It uses its own fresh demo database and prints the address to open on the phone. Use
+your home Wi-Fi or your phone's own hotspot, never a shared network: anyone on the same
+network can open the app while it runs. Windows Firewall may ask for permission.
 
 **Install it like a phone app (optional):** on this PC, Chrome and Edge can install the
 site from `http://127.0.0.1:8000/` using the install icon in the address bar. On a phone,
@@ -197,11 +197,17 @@ A future mobile API could call the same functions through the `events/services` 
 
 ## Known limitations
 
-- **Capacity is not measured.** The client mentioned "500 users" without
-  saying whether that means accounts, entrants or simultaneous users. No load
-  test has been run, so no capacity is claimed. SQLite serializes writes,
-  which is fine for a local pilot. A shared deployment should move to
-  PostgreSQL and be load-tested against the clarified target.
+- **Measured capacity (1 December 2026, one laptop).** Test data: 12 leagues, 2,376 matches,
+  400 accounts, SQLite, Django's development server with debug off (Intel i7-12650H, test
+  traffic created on the same PC).
+  - 300 people, each opening a page about every 20 seconds: 95% of pages under 0.25 s, no errors.
+  - 400 people: too slow, with errors. The limit is about 20 pages per second.
+  - 8 scorekeepers saving without a break while 100 people browsed: all 160 scores saved;
+    95% of saves under 2.4 s.
+  - 60 players joining a 10-spot division at the same instant: exactly 10 got in.
+  - This says nothing about a hosted server, which must be tested again. The client's
+    "500 users" still needs defining: accounts, entrants, or people at the same moment.
+    A shared deployment should use a production web server and PostgreSQL.
 - The scheduler uses fast heuristics with deterministic restarts, not an
   exact solver. In rare tight cases it can report a match as unscheduled even
   though a perfect packing exists. It always reports this rather than dropping

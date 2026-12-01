@@ -2,9 +2,9 @@
 from collections import OrderedDict
 from datetime import date
 
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 
-from ..models import Entry, Event, Match, Meeting
+from ..models import Division, Entry, Event, Match, Meeting
 from . import scheduling
 from .dates import focus_meeting, today
 from .standings import division_standings
@@ -14,7 +14,7 @@ def user_entries(user, active_only=True):
     if not user.is_authenticated:
         return Entry.objects.none()
     qs = Entry.objects.filter(Q(player1=user) | Q(player2=user, partner_status=Entry.CONFIRMED)).select_related(
-        'division', 'division__event__sport', 'player1', 'player2')
+        'division', 'division__event__sport', 'player1__player', 'player2__player')
     if active_only:
         qs = qs.filter(status=Entry.ACTIVE)
     return qs
@@ -26,7 +26,7 @@ def user_matches(user, event=None, cancelled=False):
         qs = qs.exclude(status=Match.CANCELLED)
     if event is not None:
         qs = qs.filter(event=event)
-    return qs.select_related('meeting', 'division', 'a1', 'a2', 'b1', 'b2', 'event').prefetch_related('lineup')
+    return qs.with_names()
 
 
 def _sort_key(m):
@@ -101,7 +101,7 @@ def live_events(request, sport):
     from ..permissions import can_view
     out = []
     for event in (Event.objects.filter(sport=sport, status=Event.STATUS_LIVE).order_by('start_date')
-                  .prefetch_related('meetings')):
+                  .prefetch_related('meetings', 'divisions')):
         if not event.is_live_now or not can_view(request, event) or (event.visibility != Event.VIS_PUBLIC
                                             and not _is_in(request.user, event)):
             continue
@@ -130,7 +130,7 @@ def open_for_registration(sport):
     groups = OrderedDict()
     qs = (Event.objects.filter(sport=sport, visibility=Event.VIS_PUBLIC, registration_status=Event.REG_OPEN,
                                status__in=[Event.STATUS_UPCOMING, Event.STATUS_LIVE])
-          .order_by('start_date', 'name').prefetch_related('divisions', 'meetings'))
+          .order_by('start_date', 'name').prefetch_related(Prefetch('divisions', queryset=Division.objects.with_spots()), 'meetings'))
     for event in qs:
         if not event.is_registration_open:      # its last day has passed
             continue

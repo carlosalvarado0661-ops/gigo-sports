@@ -165,6 +165,14 @@ class EventRole(models.Model):
         return f'{display_name_for(self.user)} — {self.get_role_display()} ({self.event})'
 
 
+class DivisionQuerySet(models.QuerySet):
+    def with_spots(self):
+        """Count the taken spots of many divisions in one query."""
+        # Counting drops the model's default order, so it is repeated here.
+        return self.annotate(counted_spots=models.Count('entries', filter=Q(entries__status='active'))).order_by(
+            *self.model._meta.ordering)
+
+
 class Division(models.Model):
     LEVEL_CHOICES = [('beginner', 'Beginner'), ('intermediate', 'Intermediate'), ('advanced', 'Advanced')]
     CATEGORY_CHOICES = [('womens', "Women's Doubles"), ('mens', "Men's Doubles"), ('mixed', 'Mixed Doubles')]
@@ -187,6 +195,8 @@ class Division(models.Model):
     tie_overrides = models.JSONField(default=list, blank=True)  # director-ordered tie groups
     champion = models.ForeignKey('Entry', null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
     finished = models.BooleanField(default=False)
+
+    objects = DivisionQuerySet.as_manager()
 
     class Meta:
         ordering = ['event', 'level', 'category']
@@ -215,7 +225,8 @@ class Division(models.Model):
 
     @property
     def spots_taken(self):
-        return self.active_entries().count()
+        counted = getattr(self, 'counted_spots', None)      # set by with_spots() on pages that only read
+        return self.active_entries().count() if counted is None else counted
 
     @property
     def spots_remaining(self):
@@ -232,6 +243,12 @@ class Division(models.Model):
     def joined_label(self):
         n = self.spots_taken
         return f"{n} {self.unit}{'s' if n != 1 else ''} joined"
+
+
+class EntryQuerySet(models.QuerySet):
+    def with_names(self):
+        """Everything needed to show an entry's name."""
+        return self.select_related('division', 'player1__player', 'player2__player')
 
 
 class Entry(models.Model):
@@ -255,6 +272,8 @@ class Entry(models.Model):
                                  related_name='replaced_by')
     created_at = models.DateTimeField(auto_now_add=True)
     withdrawn_at = models.DateTimeField(null=True, blank=True)
+
+    objects = EntryQuerySet.as_manager()
 
     class Meta:
         ordering = ['division', 'spot']
@@ -398,7 +417,7 @@ class MeetingPlan(models.Model):
 
     def roster(self):
         absent = set(self.absent.values_list('id', flat=True))
-        return [e for e in self.division.active_entries().select_related('player1', 'player2', 'division')
+        return [e for e in self.division.active_entries().with_names()
                 if e.id not in absent]
 
 
@@ -409,6 +428,13 @@ class RequestedPairing(models.Model):
 
     def __str__(self):
         return f'{self.entry_a} vs {self.entry_b}'
+
+
+class MatchQuerySet(models.QuerySet):
+    def with_names(self):
+        """Everything needed to show matches: one query per side instead of several per match."""
+        sides = [models.Prefetch(s, queryset=Entry.objects.with_names()) for s in ('a1', 'a2', 'b1', 'b2')]
+        return self.select_related('division', 'meeting', 'event').prefetch_related(*sides, 'lineup')
 
 
 class Match(models.Model):
@@ -444,6 +470,8 @@ class Match(models.Model):
     score_entered_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
     score_entered_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = MatchQuerySet.as_manager()
 
     class Meta:
         ordering = ['meeting__number', 'slot_index', 'court', 'id']

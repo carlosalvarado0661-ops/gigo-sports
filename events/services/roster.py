@@ -23,8 +23,8 @@ def _entry_q(entry):
 
 
 def entry_matches(entry):
-    return (Match.objects.filter(_entry_q(entry)).select_related('meeting', 'a1', 'a2', 'b1', 'b2', 'division')
-            .prefetch_related('lineup').order_by('meeting__number', 'slot_index', 'court'))
+    return (Match.objects.filter(_entry_q(entry)).with_names()
+           .order_by('meeting__number', 'slot_index', 'court'))
 
 
 def future_matches(entry):

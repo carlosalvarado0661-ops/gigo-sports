@@ -85,21 +85,23 @@ def can_view_match(request, match):
     return match_is_public(match) or can_manage(request.user, match.event)
 
 
-def can_staff_score(user, match):
-    """Managers may score any match; scorekeepers only published ones."""
-    if can_manage(user, match.event):
+def can_staff_score(user, match, roles=None):
+    """Managers may score any match; scorekeepers only published ones.
+    Pass ``roles`` when asking about many matches of one event."""
+    roles = roles_for(user, match.event) if roles is None else roles
+    if roles & {'director', EventRole.COADMIN}:
         return True
-    return can_keep_score(user, match.event) and match_is_public(match)
+    return EventRole.SCOREKEEPER in roles and match_is_public(match)
 
 
-def can_submit_score(user, match):
+def can_submit_score(user, match, roles=None):
     """Return (allowed, reason). Used for both the button and the POST."""
     event = match.event
     if not user.is_authenticated:
         return False, 'Sign in to enter scores.'
     if match.status == Match.CANCELLED:
         return False, 'This match was cancelled.'
-    if can_staff_score(user, match):
+    if can_staff_score(user, match, roles):
         return True, ''
     if not match_is_public(match):
         return False, 'This schedule is not published yet.'
@@ -113,7 +115,7 @@ def can_submit_score(user, match):
 
 
 def get_viewable_event(request, slug):
-    event = get_object_or_404(Event, slug=slug)
+    event = get_object_or_404(Event.objects.select_related('sport').prefetch_related('meetings'), slug=slug)
     if not can_view(request, event):
         raise Http404('Event not found')
     request.current_sport = event.sport
