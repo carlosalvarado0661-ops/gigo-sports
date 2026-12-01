@@ -170,6 +170,7 @@ class Division(models.Model):
     playoff_size = models.PositiveSmallIntegerField(choices=PLAYOFF_CHOICES, default=0)
     seeds = models.JSONField(default=list, blank=True)  # entry ids in seed order once published
     seeds_published = models.BooleanField(default=False)
+    seeded_from = models.JSONField(default=list, blank=True)  # standings order when seeds were published
     tie_overrides = models.JSONField(default=list, blank=True)  # director-ordered tie groups
     champion = models.ForeignKey('Entry', null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
     finished = models.BooleanField(default=False)

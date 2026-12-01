@@ -136,6 +136,11 @@ last meeting if that is later.
 
 * Single elimination for fixed teams; brackets of 2, 4 or 8.
 * Seeds are proposed from the official standings in rank order. The director
-  can reorder them before publishing; once published the bracket is fixed.
+  can reorder them before publishing. An unplayed bracket can be removed and seeded
+  again; once a playoff match has a result the bracket is fixed.
+* Seeding needs finished round-robin matches and a result for every qualifier.
+* Brackets must fit inside the meeting's time window, or publishing is refused.
+* If a round-robin result changes after seeding, or after a leaderboard winner is
+  declared, the app warns the director and changes nothing by itself.
   Bracket order keeps seeds 1 and 2 apart until the final (1v4, 2v3 / 1v8, 4v5, 2v7, 3v6).
 * A division can instead **finish on the leaderboard** (rank 1 wins).

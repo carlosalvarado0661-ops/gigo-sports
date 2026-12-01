@@ -12,7 +12,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from ..models import Match, Meeting
-from . import scheduling
+from . import review, scheduling
 from .lineups import snapshot_lineup
 
 SETTINGS = ('label', 'date', 'start_time', 'end_time', 'courts', 'slot_minutes', 'rest_minutes')
@@ -61,12 +61,15 @@ def propose(meeting, save=None):
                 save()
             trial = Meeting.objects.get(pk=meeting.pk)
             report = scheduling.generate_meeting(trial)
+            conflicts = scheduling.meeting_conflicts(trial)
             blocking = [f"{c['time']} {c['detail']}: {' / '.join(c['matches'])}".strip()
-                        for c in scheduling.meeting_conflicts(trial) if c['hard']]
-            blocking += [f"{b['division']}: {b['reason']}" for b in report['blocked']]
+                        for c in conflicts if c['hard']]
+            # A division with too few teams is listed as a warning: it must not stop the others.
+            blocking += [f"{b['division']}: {b['reason']}" for b in report['blocked'] if not b['too_few']]
             pool = trial.matches.filter(stage=Match.POOL, status=Match.SCHEDULED)
             proposal = {
                 'base': base, 'settings': _settings(trial), 'plans': _plans(trial), 'report': _plain(report),
+                'review': review.review(trial, conflicts=conflicts),
                 'blocking': blocking, 'created_at': timezone.now().isoformat(),
                 'matches': [{'division_id': m.division_id, 'slot_index': m.slot_index, 'court': m.court,
                              **{s: getattr(m, s) for s in SIDES},
@@ -89,7 +92,7 @@ def _pairing(division_id, a1, a2, b1, b2):
 
 
 @transaction.atomic
-def publish(meeting):
+def publish(meeting, confirmed=''):
     """Replace the unplayed matches with the proposal, in one step."""
     meeting = Meeting.objects.select_for_update().get(pk=meeting.pk)
     proposal = meeting.proposal
@@ -97,6 +100,9 @@ def publish(meeting):
         raise ProposalError('There is no proposed schedule to publish.')
     if proposal['blocking']:
         raise ProposalError('Fix the problems in the proposed schedule first.')
+    check = proposal.get('review') or {}
+    if check.get('warnings') and confirmed != check['digest']:
+        raise ProposalError('Read the publish check below and tick the box to publish anyway.')
     if not proposal['matches'] and not meeting.matches.filter(status__in=Match.DONE_STATUSES).exists():
         raise ProposalError('The proposed schedule has no matches.')
     if proposal['base'] != fingerprint(meeting):

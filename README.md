@@ -128,6 +128,8 @@ addresses are fictional (`@example.com`).
    In a published week, an edit that would double-book someone or a court is refused.
 5. **Publish** one week at a time. Publishing is blocked while there are overlaps
    or unscheduled matches. Checks cover every meeting of the event on that day.
+   The **publish check** also lists missed targets, divisions with no matches, repeats,
+   short rest and times outside the window. The director must confirm those first.
 6. **Change a published week** with **Preview new schedule**. Players keep seeing the
    current schedule until you choose **Publish these changes**. Recorded results are kept
    and other weeks are never touched. Moved matches are marked *Rescheduled*.

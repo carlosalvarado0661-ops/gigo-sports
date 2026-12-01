@@ -284,7 +284,8 @@ def generate_meeting(meeting, seed: int = 0) -> dict:
         a = a_by_plan[plan.pk]
         if not a['target'].get('ready'):
             report['blocked'].append({'division': plan.division.name,
-                                      'reason': a['target'].get('summary') or 'Targets need attention.'})
+                                      'reason': a['target'].get('summary') or 'Targets need attention.',
+                                      'too_few': a['roster'] < plan.division.per_match})
             continue
         div_locked = [m for m in locked if m.division_id == plan.division_id and m.stage == Match.POOL]
         props, requested, notes = _propose_division(plan, a, div_locked, seed + i)

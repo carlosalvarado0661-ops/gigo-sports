@@ -103,15 +103,19 @@
   <h2 class="mt0">Proposed changes</h2>
   <p>Players still see the current schedule. The settings and match counts on this page are the proposed ones.</p>
   {% for b in proposal.blocking %}<p><strong>Must fix:</strong> {{ b }}</p>{% endfor %}
+  {% for w in proposal.review.warnings %}<p><strong>Check:</strong> {{ w }}</p>{% endfor %}
   {% for s in proposal.report.suggestions %}<div class="suggestion">{{ s.text }}</div>{% endfor %}
   {% for time, items in proposal_rows %}
     <p class="kicker" style="margin-top:12px">{{ time }}</p>
     {% for m in items %}<p>{% if m.court %}Court {{ m.court }} · {% endif %}{{ m.label }}</p>{% endfor %}
   {% endfor %}
-  <form method="post" action="{% url 'events:org_meeting_proposal' event.slug meeting.number %}" class="btn-row" style="margin-top:14px">
+  <form method="post" action="{% url 'events:org_meeting_proposal' event.slug meeting.number %}" style="margin-top:14px">
     {% csrf_token %}
+    {% if proposal.review.warnings and not proposal.blocking %}<label class="check"><input type="checkbox" name="confirm" value="{{ proposal.review.digest }}"> I have read the points above. Publish anyway.</label>{% endif %}
+    <div class="btn-row">
     <button class="btn" name="action" value="publish" {% if proposal.blocking %}disabled{% endif %}>Publish these changes</button>
     <button class="btn light" name="action" value="discard">Discard</button>
+    </div>
   </form>
 </section>
 {% endif %}
@@ -123,26 +127,27 @@
     </div>
   </div>
 
-  {% if report.problems and not proposal %}
+  {% if report.problems and grid.unplaced and not proposal %}
     <div class="card bad">
       <h3 class="mt0">Generation report: needs attention</h3>
       {% for p in report.problems %}<p>{{ p }}</p>{% endfor %}
       {% for s in report.suggestions %}<div class="suggestion">{{ s.text }}</div>{% endfor %}
     </div>
   {% endif %}
-  {% if report.divisions %}
+  {% if match_count %}
     <div class="grid two">
-    {% for d in report.divisions %}
+    {% for d in review.divisions %}{% if d.entries %}
       <div class="card">
-        <h3 class="mt0">{{ d.division }}: requested vs scheduled{% if proposal %} (proposed){% endif %}</h3>
-        <p class="equation">{{ d.scheduled_total }} of {{ d.requested_total }} matches scheduled{% if d.unplaced %} · <span class="bad">{{ d.unplaced }} unscheduled</span>{% endif %}</p>
-        {% for n in d.notes %}<p class="warn">{{ n }}</p>{% endfor %}
+        <h3 class="mt0">{{ d.division }}: requested vs scheduled</h3>
+        <p class="equation">{% if d.ready %}{{ d.scheduled_total }} of {{ d.requested_total }} matches scheduled{% else %}{{ d.scheduled_total }} match{{ d.scheduled_total|pluralize:"es" }} scheduled{% endif %}{% if d.unplaced %} · <span class="bad">{{ d.unplaced }} unscheduled</span>{% endif %}</p>
+        {% if meeting.status != 'draft' %}{% for w in d.warnings %}<p class="warn">{{ w|capfirst }}</p>{% endfor %}{% endif %}
+        {% for i in d.info %}<p class="muted">{{ i }}</p>{% endfor %}
         <div class="table-wrap"><table class="data">
           <thead><tr><th>{{ d.unit|capfirst }}</th><th class="num">Requested</th><th class="num">Scheduled</th></tr></thead>
-          <tbody>{% for e in d.entries %}<tr><td>{{ e.name }}</td><td class="num">{{ e.requested }}</td><td class="num">{% if e.scheduled != e.requested %}<strong class="bad">{{ e.scheduled }}</strong>{% else %}{{ e.scheduled }}{% endif %}</td></tr>{% endfor %}</tbody>
+          <tbody>{% for e in d.entries %}<tr><td>{{ e.name }}</td><td class="num">{{ e.requested|default_if_none:"—" }}</td><td class="num">{% if d.ready and e.scheduled != e.requested %}<strong class="bad">{{ e.scheduled }}</strong>{% else %}{{ e.scheduled }}{% endif %}</td></tr>{% endfor %}</tbody>
         </table></div>
       </div>
-    {% endfor %}
+    {% endif %}{% endfor %}
     </div>
   {% endif %}
 
@@ -183,11 +188,13 @@
     <div class="card flat empty-state">No matches yet. Set targets above and choose <strong>Save &amp; generate draft</strong>.</div>
   {% endif %}
 
-  <div class="card">
-    <h3 class="mt0">Publish</h3>
+  <div class="card" id="publish">
+    <h3 class="mt0">{% if meeting.status == 'draft' %}Publish check{% else %}Publish{% endif %}</h3>
     {% if meeting.status == 'draft' %}
       <p>Publishing shows {{ meeting.title }} to players. Other weeks are unaffected.</p>
-      <form method="post" action="{% url 'events:org_meeting_publish' event.slug meeting.number %}" class="inline">{% csrf_token %}
+      {% if match_count %}{% for w in review.warnings %}<p class="warn">{{ w }}</p>{% empty %}{% if not hard_conflicts %}<p class="ok">Every target is met, with no repeats or rest problems.</p>{% endif %}{% endfor %}{% endif %}
+      <form method="post" action="{% url 'events:org_meeting_publish' event.slug meeting.number %}">{% csrf_token %}
+        {% if review.warnings and match_count and not hard_conflicts %}<label class="check"><input type="checkbox" name="confirm" value="{{ review.digest }}" required> I have read the points above. Publish anyway.</label>{% endif %}
         <button class="btn join" {% if hard_conflicts or not match_count %}disabled{% endif %}>Publish {{ meeting.title }}</button></form>
       {% if hard_conflicts %}<p class="bad">Fix the problems above before publishing.</p>{% endif %}
     {% else %}

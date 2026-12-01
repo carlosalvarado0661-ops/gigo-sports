@@ -17,7 +17,7 @@ from .forms import (DivisionForm, EventForm, MatchEditForm, MeetingForm, Organiz
                     ScoreForm, StaffEntryForm, StaffForm, SubstituteForm)
 from .models import Division, Entry, Event, EventRole, Match, Meeting, MeetingPlan, RequestedPairing, ScoreAudit
 from .permissions import can_change_staff, can_manage, is_organizer, manager_required, roles_for, scorekeeper_required
-from .services import organizers, playoffs, proposals, registration, roster, scheduling
+from .services import organizers, playoffs, proposals, registration, review, roster, scheduling
 from .services.dates import focus_meeting, today
 from .services.lineups import snapshot_lineup
 from .services.scheduling import fmt_time
@@ -320,7 +320,8 @@ def meeting_planner(request, event, number):
     done = meeting.matches.filter(status__in=Match.DONE_STATUSES).count()
     return render(request, 'events/organize/planner.html', {
         'event': event, 'meeting': meeting, 'mform': mform, 'plan_rows': plan_rows, 'analysis': analysis,
-        'grid': grid, 'conflicts': conflicts, 'report': (proposal or {}).get('report') or meeting.report or {},
+        'grid': grid, 'conflicts': conflicts, 'report': meeting.report or {},
+        'review': review.review(meeting, conflicts=conflicts),
         'proposal': proposal, 'proposal_rows': _proposal_rows(proposal),
         'hard_conflicts': [c for c in conflicts if c['hard']],
         'meetings': event.meetings.order_by('number'), 'done_count': done,
@@ -359,10 +360,11 @@ def meeting_proposal(request, event, number):
     meeting = _get_meeting(event, number)
     if request.POST.get('action') == 'publish':
         try:
-            proposals.publish(meeting)
+            proposals.publish(meeting, request.POST.get('confirm', ''))
             messages.success(request, f'{meeting.title} updated. Players now see the new schedule.')
         except proposals.ProposalError as exc:
             messages.error(request, str(exc))
+            return redirect(reverse('events:org_meeting', args=[event.slug, number]) + '#proposal')
     else:
         proposals.discard(meeting)
         messages.info(request, 'Proposed changes discarded. The published schedule is unchanged.')
@@ -444,10 +446,11 @@ def meeting_publish(request, event, number):
         messages.success(request, f'{meeting.title} marked completed.')
     else:
         try:
-            scheduling.publish_meeting(meeting)
+            review.publish(meeting, request.POST.get('confirm', ''))
             messages.success(request, f'{meeting.title} published. Players can now see their matches.')
-        except ValueError as exc:
+        except (ValueError, review.NeedsConfirmation) as exc:
             messages.error(request, str(exc))
+            return redirect(reverse('events:org_meeting', args=[event.slug, meeting.number]) + '#publish')
     return redirect('events:org_meeting', slug=event.slug, number=meeting.number)
 
 
@@ -628,6 +631,12 @@ def playoffs_view(request, event, division_id):
             elif action == 'publish':
                 playoffs.publish_seeds(division, request.POST.getlist('seed'))
                 messages.success(request, 'Seeds published and the bracket is scheduled.')
+            elif action == 'reset_bracket':
+                playoffs.reset_bracket(division)
+                messages.success(request, 'Bracket removed. Review the seeds and publish again.')
+            elif action == 'reopen':
+                playoffs.reopen(division)
+                messages.success(request, f'{division.name} is open again.')
             elif action == 'finish':
                 playoffs.finish_with_leaderboard(division)
                 messages.success(request, f'{division.name} finished: {division.champion.name} wins on the leaderboard.')
@@ -648,4 +657,5 @@ def playoffs_view(request, event, division_id):
                                'rank': r.rank})
     return render(request, 'events/organize/playoffs.html', {
         'event': event, 'division': division, 'state': state, 'bracket': bracket, 'tie_groups': tie_groups,
+        'stale': playoffs.stale_reason(division), 'bracket_played': any(m.is_done for m in bracket),
     })

@@ -18,7 +18,7 @@ from .forms import JoinForm, ScoreForm
 from .models import Division, Entry, Event, Match, Meeting, Sport
 from .permissions import (can_keep_score, can_manage, can_submit_score, can_view, can_view_match, get_viewable_event,
                           grant_invite)
-from .services import partners, players, registration, scheduling, scoring
+from .services import partners, players, playoffs, registration, scheduling, scoring
 from .services.dates import focus_meeting, today
 from .services.standings import division_standings
 
@@ -327,6 +327,11 @@ def match_score(request, match_id):
                 scoring.record_score(match, request.user, form.cleaned_data['score_a'], form.cleaned_data['score_b'])
                 messages.success(request, f'Score saved: {match.side_label("A")} {match.score_a} – '
                                           f'{match.score_b} {match.side_label("B")}.')
+            if staff and match.stage == Match.POOL:
+                division = Division.objects.select_related('event').get(pk=match.division_id)
+                stale = playoffs.stale_reason(division)
+                if stale:
+                    messages.warning(request, f'{division.name}: {stale} The director can fix this under Standings & playoffs.')
             return redirect(nxt)
         except scoring.ScoreError as exc:
             messages.error(request, str(exc))

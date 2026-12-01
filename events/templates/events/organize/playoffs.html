@@ -7,7 +7,15 @@
 <p class="muted">Official ranking basis: <strong>{{ event.get_ranking_basis_display }}</strong> (whole event). {% if division.playoff_size %}Top {{ division.playoff_size }} advance to a single-elimination playoff.{% else %}No playoff: the leaderboard decides the winner.{% endif %}</p>
 
 {% if division.champion %}<div class="champion">{% icon 'trophy' %}<span>{{ division.champion.name }}<br><small>Champion</small></span></div>{% endif %}
-{% if not state.pool_finished %}<div class="card warn">Some round-robin matches are still unplayed. Seeding and finishing unlock when every match is played, forfeited or cancelled.</div>{% endif %}
+{% if stale %}<div class="card bad" role="alert">
+  <p class="mt0"><strong>{{ stale }}</strong></p>
+  {% if division.seeds_published %}
+    {% if bracket_played %}<p>Playoff results already exist, so the bracket stays as it is. To seed again, clear the playoff results first.</p>
+    {% else %}<p>Remove the bracket to review the seeds again. No playoff match has been played.</p>{% endif %}
+  {% else %}<p>Reopen the division to declare the right winner.</p>{% endif %}
+</div>{% endif %}
+{% if not state.has_results and not division.seeds_published %}<div class="card warn">No results yet. Seeding and finishing unlock after matches are played.</div>
+{% elif not state.pool_finished %}<div class="card warn">Some round-robin matches are still unplayed. Seeding and finishing unlock when every match is played, forfeited or cancelled.</div>{% endif %}
 
 <div class="table-wrap card" style="padding:0">
   <table class="data">
@@ -50,6 +58,7 @@
       {% regroup bracket by round_label as rounds %}
       {% for r in rounds %}<div class="round"><p class="kicker">{{ r.grouper }}</p>{% for m in r.list %}{% match_card m show_score_link=True %}{% endfor %}</div>{% endfor %}
     </div>
+    {% if not bracket_played %}<form method="post" style="margin-top:12px">{% csrf_token %}<button class="btn small light" name="action" value="reset_bracket" data-confirm="Remove the bracket and seed again?">Remove bracket and seed again</button></form>{% endif %}
   {% elif state.enough %}
     <form method="post" class="card">
       {% csrf_token %}<input type="hidden" name="action" value="publish">
@@ -59,16 +68,18 @@
         <p><label>Seed {{ forloop.counter }}
           <select name="seed">{% for o in state.proposed %}<option value="{{ o.pk }}" {% if o == e %}selected{% endif %}>{{ o.name }}</option>{% endfor %}</select></label></p>
       {% endfor %}
-      <button class="btn join" type="submit" {% if state.qualification_tie or not state.pool_finished %}disabled{% endif %}>Publish seeds &amp; bracket</button>
+      <button class="btn join" type="submit" {% if state.qualification_tie or not state.pool_finished or not state.has_results %}disabled{% endif %}>Publish seeds &amp; bracket</button>
     </form>
   {% else %}
     <p class="muted">Not enough teams for a top-{{ division.playoff_size }} playoff.</p>
   {% endif %}
-{% elif not division.finished %}
+{% elif division.finished %}
+  <form method="post">{% csrf_token %}<button class="btn small light" name="action" value="reopen" data-confirm="Take back the winner and reopen this division?">Reopen division</button></form>
+{% else %}
   <form method="post" class="card">
     {% csrf_token %}<input type="hidden" name="action" value="finish">
     <p class="mt0">Finish the division with the leaderboard: rank 1 becomes the winner.</p>
-    <button class="btn" type="submit" {% if state.top_tie or not state.pool_finished %}disabled{% endif %}>Finish on leaderboard</button>
+    <button class="btn" type="submit" {% if state.top_tie or not state.pool_finished or not state.has_results %}disabled{% endif %}>Finish on leaderboard</button>
   </form>
 {% endif %}
 {% endblock %}
