@@ -1,0 +1,7 @@
+{# Date sections of event cards. Needs: groups, key (unique on the page), and optionally closed. #}
+{% for g in groups %}
+<details class="day" data-day="{{ key }}-{{ g.date|date:'Y-m-d' }}" {% if not closed %}open{% endif %}>
+  <summary><h3>{% if g.started and not past %}Started {% endif %}{{ g.date|date:"l, F j" }}{% if not g.this_year %}, {{ g.date|date:"Y" }}{% endif %}</h3><span class="day-count">{{ g.items|length }} event{{ g.items|length|pluralize }}</span></summary>
+  {% for card in g.items %}{% include "events/partials/event_card.html" %}{% endfor %}
+</details>
+{% endfor %}

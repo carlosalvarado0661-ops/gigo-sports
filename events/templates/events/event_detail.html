@@ -37,6 +37,13 @@
   </div>
 </section>
 
+{% if schedule_pending %}
+<section>
+  <div class="section-head"><h2>Schedule</h2></div>
+  <div class="card callout"><strong>Schedule not published yet.</strong> Match times, courts and opponents appear here when the organizer publishes them.</div>
+</section>
+{% endif %}
+
 {% if meetings %}
 <section>
   <div class="section-head"><h2>{% if event.is_league %}Weeks{% else %}Sessions{% endif %}</h2></div>

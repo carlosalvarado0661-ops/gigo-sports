@@ -19,7 +19,7 @@ from .forms import JoinForm, ScoreForm
 from .models import Division, Entry, Event, Match, Meeting, Sport
 from .permissions import (can_keep_score, can_manage, can_submit_score, can_view, can_view_match, get_viewable_event,
                           grant_invite, roles_for)
-from .services import partners, players, playoffs, registration, scheduling, scoring
+from .services import cards, partners, players, playoffs, registration, scheduling, scoring
 from .services.dates import focus_meeting, today
 from .services.standings import division_standings
 
@@ -48,7 +48,7 @@ def sport_home(request, slug):
     request.current_sport = sport
     response = render(request, 'events/home.html', {
         'live': players.live_events(request, sport),
-        'open_groups': players.open_for_registration(sport),
+        'open_groups': cards.by_date(cards.build(players.open_for_registration(sport), request.user)),
         'mine': players.my_events(request.user, sport) if request.user.is_authenticated else [],
     })
     return sports.remember(response, sport)
@@ -65,11 +65,13 @@ def public_events(request):
             Q(divisions__entries__player1=request.user) | Q(divisions__entries__player2=request.user))
         visible = (visible | mine.exclude(status=Event.STATUS_DRAFT)).distinct()
     by_status = {s: [] for s in ('live', 'upcoming', 'completed')}
-    for e in visible.filter(sport=sport).order_by('start_date', 'name').prefetch_related(
+    for e in visible.filter(sport=sport).order_by('start_date', 'name').select_related('sport').prefetch_related(
             'meetings', Prefetch('divisions', queryset=Division.objects.with_spots())):
         past = e.has_ended and not e.is_live_now
         by_status['completed' if past else e.status].append(e)
-    return render(request, 'events/public_events.html', {'by_status': by_status})
+    return render(request, 'events/public_events.html', {
+        s: cards.by_date(cards.build(events, request.user), newest_first=s == 'completed')
+        for s, events in by_status.items()})
 
 
 def join_with_code(request):
@@ -115,6 +117,7 @@ def event_detail(request, slug):
         'can_score': can_keep_score(request.user, event),
         'invite_url': invite_url(request, event),
         'champions': [d for d in divisions if d.champion_id],
+        'schedule_pending': not event.has_ended and not any(m.is_published for m in meetings),
     }
     return render(request, 'events/event_detail.html', context)
 

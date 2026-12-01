@@ -2,7 +2,7 @@
   <div>
     <strong>{{ d.name }}</strong>
     <span class="meta">{% if d.is_scramble %}Scramble{% else %}Fixed doubles{% endif %}</span>
-    <span class="spots spots-line {% if not d.spots_remaining or not event.is_registration_open %}full{% endif %}">{% if event.is_registration_open %}{{ d.spots_label }}{% else %}{{ d.joined_label }}{% endif %}</span>
+    <span class="spots spots-line avail-{% if event.is_registration_open %}{{ d.availability }}{% else %}closed{% endif %}">{% if event.is_registration_open %}{{ d.spots_label }}{% else %}{{ d.joined_label }}{% endif %}</span>
   </div>
   {% if event.is_registration_open and d.spots_remaining %}<a class="btn join" href="{% url 'events:join' event.slug %}?d={{ d.pk }}" aria-label="Join {{ d.name }}, {{ event.name }}">Join</a>{% endif %}
 </div>

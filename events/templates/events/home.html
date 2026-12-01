@@ -5,31 +5,14 @@
 {% block content %}
 <h1 class="sr-only">{{ current_sport.name }}</h1>
 {% include "events/partials/partner_invites.html" %}
-<div class="columns">
-<div>
-<section aria-labelledby="open-h">
+<section class="first" aria-labelledby="open-h">
   <div class="section-head"><h2 id="open-h">Open for registration</h2><a href="{% url 'events:public_events' %}">All events</a></div>
-  {% for day, items in open_groups.items %}
-    <div class="date-group">
-      <span class="kicker">{{ day|date:"l, F j" }}</span>
-      {% for item in items %}
-        <article class="card">
-          <div class="event-row">
-            <div>
-              <h3><a href="{{ item.event.get_absolute_url }}">{{ item.event.name }}</a></h3>
-              <div class="meta">{{ item.event.venue }}{% if item.first_meeting %} · {{ item.first_meeting.start_time|t12 }}–{{ item.first_meeting.end_time|t12 }}{% endif %}</div>
-            </div>
-            {% if item.event.status == 'live' %}<span class="chip live">Live</span>{% endif %}
-          </div>
-          {% for d in item.divisions %}{% include "events/partials/division_join.html" with event=item.event %}{% endfor %}
-        </article>
-      {% endfor %}
-    </div>
-  {% empty %}
-    <div class="card flat empty-state">No events are open for registration right now.</div>
-  {% endfor %}
+  {% include "events/partials/event_days.html" with groups=open_groups key="open" %}
+  {% if not open_groups %}<div class="card flat empty-state">No events are open for registration right now.</div>{% endif %}
 </section>
 
+<div class="columns">
+<div>
 {% if user.is_authenticated and mine %}
 <section aria-labelledby="mine-h">
   <div class="section-head"><h2 id="mine-h">My events</h2>{% if mine|length > 1 %}<a href="{% url 'events:my_events' %}">See all {{ mine|length }}</a>{% endif %}</div>

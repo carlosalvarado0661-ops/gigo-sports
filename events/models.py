@@ -113,12 +113,6 @@ class Event(models.Model):
         return next((m for m in by_date if m.date >= day), by_date[-1] if by_date else None)
 
     @property
-    def more_dates(self):
-        """Dates still to come after ``next_meeting``."""
-        day = timezone.localdate()
-        return max(0, sum(m.date >= day for m in self.meetings.all()) - 1)
-
-    @property
     def has_ended(self):
         return self.last_day < timezone.localdate()
 
@@ -238,6 +232,15 @@ class Division(models.Model):
         if n == 0:
             return 'Full'
         return f"{n} of {self.capacity} {self.unit} spot{'s' if self.capacity != 1 else ''} left"
+
+    @property
+    def availability(self):
+        """How urgent the remaining spots are: open, limited, last or full."""
+        left = self.spots_remaining
+        if left <= 1:
+            return 'last' if left else 'full'
+        few = max(2, -(-self.capacity // 4))      # a quarter of the spots, at least two
+        return 'limited' if left <= few and left < self.capacity else 'open'
 
     @property
     def joined_label(self):

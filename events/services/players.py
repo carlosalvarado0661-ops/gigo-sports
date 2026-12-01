@@ -126,19 +126,11 @@ def _is_in(user, event):
 
 
 def open_for_registration(sport):
-    """Public events with open divisions, grouped by start date."""
-    groups = OrderedDict()
+    """Public events taking registrations, earliest first."""
     qs = (Event.objects.filter(sport=sport, visibility=Event.VIS_PUBLIC, registration_status=Event.REG_OPEN,
                                status__in=[Event.STATUS_UPCOMING, Event.STATUS_LIVE])
-          .order_by('start_date', 'name').prefetch_related(Prefetch('divisions', queryset=Division.objects.with_spots()), 'meetings'))
-    for event in qs:
-        if not event.is_registration_open:      # its last day has passed
-            continue
-        first = event.next_meeting
-        divisions = list(event.divisions.all())
-        groups.setdefault(event.start_date, []).append({'event': event, 'divisions': divisions,
-                                                        'first_meeting': first})
-    return groups
+          .order_by('start_date', 'name').select_related('sport').prefetch_related(Prefetch('divisions', queryset=Division.objects.with_spots()), 'meetings'))
+    return [event for event in qs if event.is_registration_open]      # not those whose last day has passed
 
 
 def my_events(user, sport=None):

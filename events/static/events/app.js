@@ -169,6 +169,16 @@
   // Offline page and home-screen install support
   if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(function () {}); }
 
+  // Keep closed date sections closed (live pages reload themselves)
+  document.querySelectorAll('details.day').forEach(function (d) {
+    var key = 'day:' + d.getAttribute('data-day');
+    try {
+      var kept = sessionStorage.getItem(key);
+      if (kept !== null) { d.open = kept === '1'; }
+      d.addEventListener('toggle', function () { try { sessionStorage.setItem(key, d.open ? '1' : '0'); } catch (e) { /* private mode */ } });
+    } catch (e) { /* storage blocked: sections simply reopen */ }
+  });
+
   // Live pages refresh every 60 seconds unless the user is typing
   if (document.body.hasAttribute('data-autorefresh')) {
     setInterval(function () {

@@ -1,0 +1,29 @@
+{% load pb %}{% with e=card.event many=card.divisions|length %}
+<article class="ec {% if many > 1 %}ec-many{% endif %}">
+  <div class="ec-sport">{% sport_icon e.sport %}<span>{{ e.sport.name }}</span></div>
+  <div class="ec-body">
+    <header class="ec-head">
+      <div>
+      <h4><a href="{{ e.get_absolute_url }}">{{ e.name }}</a>{% if e.status == 'live' %} <span class="chip live">Live</span>{% endif %}{% if e.visibility == 'private' %} <span class="chip">Private</span>{% endif %}</h4>
+      <p class="ec-venue">{{ e.venue }} · {% if e.is_league %}League{% else %}Tournament{% endif %}{% if e.end_date and e.end_date != e.start_date %} · {{ e.start_date|date:"M j" }}–{% if e.start_date|date:"Ym" == e.end_date|date:"Ym" %}{{ e.end_date|date:"j" }}{% else %}{{ e.end_date|date:"M j" }}{% endif %}{% endif %}</p>
+      </div>
+      {% if many != 1 %}{% include "events/partials/schedule_status.html" %}{% endif %}
+    </header>
+    {% for row in card.divisions %}
+    <div class="ec-div">
+      <strong>{{ row.d.name }}</strong>
+      <span class="ec-format">{% if row.d.is_scramble %}Scramble{% else %}Fixed doubles{% endif %}</span>
+      {% if many == 1 %}{% include "events/partials/schedule_status.html" %}{% endif %}
+    </div>
+    <div class="ec-side">
+      <span class="avail {{ row.level }}">{% icon 'people' %}<span>{{ row.label }}{% if row.action == 'closed' %}<small>Registration closed</small>{% endif %}</span></span>
+      {% if row.action == 'join' %}<a class="btn join" href="{% url 'events:join' e.slug %}?d={{ row.d.pk }}" aria-label="Join {{ row.d.name }}, {{ e.name }}">Join</a>
+      {% elif row.action == 'mine' %}<a class="btn light" href="{% url 'events:me' e.slug %}" aria-label="You joined {{ row.d.name }}. My schedule, {{ e.name }}">{% icon 'ticket' %}Joined</a>{% endif %}
+    </div>
+    {% empty %}
+    <p class="ec-div muted">Divisions will be announced soon.</p>
+    {% endfor %}
+  </div>
+  <a class="ec-go" href="{{ e.get_absolute_url }}" aria-label="Details of {{ e.name }}">{% icon 'chevron' %}</a>
+</article>
+{% endwith %}

@@ -21,10 +21,24 @@ ICONS = {
     'user': '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
     'paddle': '<path d="M14.5 3.5a6 6 0 0 1 4 10l-3 3a3 3 0 0 1-4.200 0l-3.800-3.800a3 3 0 0 1 0-4.200l3-3a6 6 0 0 1 4-2z"/><path d="M9 15l-5.500 5.500"/>',
     'ball': '<circle cx="12" cy="12" r="9"/><path d="M5.600 5.600a9 9 0 0 1 0 12.800M18.400 5.600a9 9 0 0 0 0 12.800"/>',
+    'people': '<circle cx="8.500" cy="8" r="3.500" fill="currentColor" stroke="none"/><circle cx="16.500" cy="8.500" r="3" fill="currentColor" stroke="none"/><path d="M1.500 19c0-3.700 3-6 7-6s7 2.300 7 6z" fill="currentColor" stroke="none"/><path d="M17 13.200c3.300 0 5.500 2 5.500 5.300V19h-5c0-2.300-.700-4.200-2-5.500.500-.200 1-.300 1.500-.300z" fill="currentColor" stroke="none"/>',
     'chevron': '<path d="M9 6l6 6-6 6"/>',
     'switch': '<path d="M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"/>',
     'login': '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/>',
     'trophy': '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v1a4 4 0 0 0 4 4M17 6h3v1a4 4 0 0 1-4 4"/>',
+}
+
+
+# Drawn per sport. A sport without its own drawing uses the icon chosen in its settings.
+SPORT_ICONS = {
+    'pickleball': '<path d="M12.600 5.200l2.200-1.300a2.600 2.600 0 0 1 3 .200l2.200 2.200a2.600 2.600 0 0 1 .400 3.100l-2.600 4.300a4 4 0 0 1-5.500 1.400L10 17.400a2 2 0 0 1-2.800 0l-.600-.600a2 2 0 0 1 0-2.800l2.200-2.300a4 4 0 0 1 1.200-5z"/><path d="M7.400 16.600l-3.900 3.900"/><circle cx="18" cy="6" r="4.200" fill="currentColor" stroke="none"/><g fill="var(--blue)" stroke="none"><circle cx="18" cy="6" r=".800"/><circle cx="18" cy="3.700" r=".600"/><circle cx="18" cy="8.300" r=".600"/><circle cx="15.700" cy="6" r=".600"/><circle cx="20.300" cy="6" r=".600"/></g>',
+    'tennis': '<ellipse cx="14.500" cy="8.500" rx="5" ry="6" transform="rotate(40 14.500 8.500)"/><path d="M10.600 13.200L4 20.500M11 6.500l7 5M13.500 4.200l5.300 3.800M18.800 5.500l-6.500 7M16 3.500l-5.500 6"/><circle cx="19" cy="18.500" r="2.200"/>',
+    'padel': '<path d="M14 3a6 6 0 0 1 4.200 10.200l-1.700 1.700a3.500 3.500 0 0 1-4.600.300L8.800 18.300"/><path d="M14 3a6 6 0 0 0-4.200 1.800L8.100 6.500a3.500 3.500 0 0 0-.300 4.600l1.700 2.500-5.500 6.900"/><g fill="currentColor" stroke="none"><circle cx="14" cy="7" r=".900"/><circle cx="11" cy="9" r=".900"/><circle cx="16.500" cy="9.500" r=".900"/><circle cx="13.500" cy="11.500" r=".900"/></g>',
+    'badminton': '<path d="M9.500 14.500L4 5l4 1 1-4 4 2.500L17 3l.500 4L21 8l-6.500 7.500"/><path d="M9.500 14.500a3.500 3.500 0 1 0 5 1"/><path d="M8 6l4 7M13 4.500l.500 8"/>',
+    'table-tennis': '<circle cx="9.500" cy="9.500" r="6.500"/><path d="M14.100 14.100l6 6M12.700 15.200l2.500-2.500" /><circle cx="19.500" cy="8" r="2" fill="currentColor" stroke="none"/>',
+    'basketball': '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.600 5.600c3.500 3.500 3.500 9.300 0 12.800M18.400 5.600c-3.500 3.500-3.500 9.300 0 12.800"/>',
+    'volleyball': '<circle cx="12" cy="12" r="9"/><path d="M12 12c0-4 2-7 5-8M12 12c3.500 2 7 2 9-.500M12 12c-3.500 2-5 5-4.500 8.500M9 3.500C8 7 9 10 12 12M3.500 9c2.500-.500 5.500.500 8.500 3"/>',
+    'soccer': '<circle cx="12" cy="12" r="9"/><path d="M12 8l3.800 2.800-1.400 4.500H9.600l-1.400-4.500zM12 8V3.200M15.800 10.800l4.700-1.500M14.400 15.300l2.900 4M9.600 15.300l-2.900 4M8.200 10.800L3.500 9.300"/>',
 }
 
 
@@ -35,11 +49,19 @@ def asset(path):
     return f'{static(path)}?v={int(os.path.getmtime(found))}' if found else static(path)
 
 
+def _svg(body):
+    return format_html('<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+                       'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{}</svg>', mark_safe(body))
+
+
 @register.simple_tag
 def icon(name):
-    return format_html('<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
-                       'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{}</svg>',
-                       mark_safe(ICONS[name]))
+    return _svg(ICONS[name])
+
+
+@register.simple_tag
+def sport_icon(sport):
+    return _svg(SPORT_ICONS.get(sport.slug) or ICONS.get(sport.icon) or ICONS['ball'])
 
 
 @register.filter

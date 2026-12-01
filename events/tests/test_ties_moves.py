@@ -428,17 +428,18 @@ class EventsPageTests(Base):
         self.client.logout()
         return self.client.get(reverse('events:public_events'), follow=True)
 
-    def test_list_shows_next_date_time_divisions_format_and_spots(self):
+    def test_list_shows_schedule_divisions_format_and_spots_but_no_match_time(self):
         make_division(self.event, fmt=Division.SCRAMBLE, capacity=8, level='beginner')
         r = self.page()
-        for text in ('Next: Week 1', '6:00 PM–8:00 PM', '1 more date', self.div.name, 'Fixed doubles', 'Scramble',
+        for text in ('Week 1 schedule published', self.div.name, 'Fixed doubles', 'Scramble',
                      '2 of 8 team spots left', '8 of 8 player spots left'):
             self.assertContains(r, text)
+        self.assertNotContains(r, '6:00 PM')
 
     def test_next_date_skips_past_weeks(self):
         Meeting.objects.filter(pk=self.w1.pk).update(date=day(-1))
         e = Event.objects.get(pk=self.event.pk)
-        self.assertEqual((e.next_meeting, e.more_dates), (self.w2, 0))
+        self.assertEqual(e.next_meeting, self.w2)
 
     def test_closed_event_shows_who_joined_instead_of_spots(self):
         Event.objects.filter(pk=self.event.pk).update(registration_status=Event.REG_CLOSED)
