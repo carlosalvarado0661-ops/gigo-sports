@@ -1,0 +1,39 @@
+{% extends "events/base.html" %}
+{% block title %}Organizers{% endblock %}
+{% block content %}
+<p class="muted"><a href="{% url 'events:org_dashboard' %}">Organize</a> / Organizers</p>
+<h1>Organizers</h1>
+
+<div class="section-head"><h2>Waiting for approval</h2></div>
+{% for r in pending %}
+<article class="card">
+  <h3 class="mt0">{{ r.organization }}</h3>
+  <p>{{ r.user.player.display_name }} · {{ r.user.email }}</p>
+  <p class="muted">{{ r.location }} · asked {{ r.created_at|date:"M j" }}</p>
+  {% if r.note %}<p>{{ r.note|linebreaksbr }}</p>{% endif %}
+  <form method="post" class="btn-row" style="margin-top:12px">
+    {% csrf_token %}<input type="hidden" name="request" value="{{ r.pk }}">
+    <button class="btn" name="action" value="approve">Approve</button>
+    <button class="btn light" name="action" value="decline">Decline</button>
+  </form>
+</article>
+{% empty %}<div class="card empty-state"><p>No requests right now.</p></div>{% endfor %}
+
+<div class="section-head"><h2>Add by email</h2></div>
+<form method="post" class="form card">
+  {% csrf_token %}
+  <p><label for="id_email">Account email</label><input type="email" name="email" id="id_email" required autocomplete="off"></p>
+  <button class="btn" name="action" value="add">Add organizer</button>
+</form>
+
+<div class="section-head"><h2>Current organizers</h2></div>
+<div class="card">
+  {% for p in organizers %}
+  <div class="division-line">
+    <div><strong>{{ p.display_name }}</strong><span class="meta">{{ p.user.email }}</span></div>
+    <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="user" value="{{ p.user_id }}"><button class="btn small light" name="action" value="remove" aria-label="Remove {{ p.display_name }}">Remove</button></form>
+  </div>
+  {% empty %}<p class="muted">No organizers yet.</p>{% endfor %}
+  <p class="helptext">A removed organizer cannot create new events but keeps the ones they already run.</p>
+</div>
+{% endblock %}

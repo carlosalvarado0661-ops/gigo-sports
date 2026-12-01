@@ -31,6 +31,8 @@ urlpatterns = [
     # Organizer dashboard
     path('organize/', org.dashboard, name='org_dashboard'),
     path('organize/new/', org.event_create, name='org_event_new'),
+    path('organize/start/', org.organizer_start, name='org_start'),
+    path('organize/requests/', org.organizer_requests, name='org_requests'),
     path('organize/<slug:slug>/', org.event_hub, name='org_event'),
     path('organize/<slug:slug>/edit/', org.event_edit, name='org_event_edit'),
     path('organize/<slug:slug>/quick/', org.event_quick, name='org_event_quick'),

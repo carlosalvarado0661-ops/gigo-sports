@@ -3,7 +3,10 @@
 {% block content %}
 <div class="section-head" style="margin-top:0">
   <h1 class="mt0">Organize</h1>
-  {% if can_create %}<a class="btn" href="{% url 'events:org_event_new' %}">New event</a>{% endif %}
+  <div class="btn-row">
+    {% if user.is_superuser %}<a class="btn light" href="{% url 'events:org_requests' %}">Organizers{% if pending_organizers %} ({{ pending_organizers }} new){% endif %}</a>{% endif %}
+    {% if can_create %}<a class="btn" href="{% url 'events:org_event_new' %}">New event</a>{% endif %}
+  </div>
 </div>
 {% for r in rows %}
   <article class="card">

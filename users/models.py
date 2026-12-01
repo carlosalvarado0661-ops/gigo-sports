@@ -4,6 +4,7 @@ from django.conf import settings
 from django.db import models, transaction
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
+from django.utils import timezone
 
 from .countries import COUNTRIES, NAMES, flag_emoji
 
@@ -50,6 +51,25 @@ class Player(models.Model):
     def photo_version(self):
         """Changes with every new photo, so browsers never show the old one."""
         return self.photo.name.rsplit('/', 1)[-1][:12] if self.photo else ''
+
+
+class OrganizerRequest(models.Model):
+    """A player asking to create events. One per person; a new request replaces the old one."""
+    PENDING, APPROVED, DECLINED = 'pending', 'approved', 'declined'
+    STATUS_CHOICES = [(PENDING, 'Waiting for approval'), (APPROVED, 'Approved'), (DECLINED, 'Declined')]
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='organizer_request')
+    organization = models.CharField('club or group name', max_length=120)
+    location = models.CharField('where your courts are', max_length=120)
+    note = models.TextField('anything we should know', max_length=500, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=PENDING)
+    created_at = models.DateTimeField(default=timezone.now)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name='+')
+
+    def __str__(self):
+        return f'{self.organization} ({self.get_status_display()})'
 
 
 def delete_photo_file(storage, name):

@@ -13,11 +13,11 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from .forms import (DivisionForm, EventForm, MatchEditForm, MeetingForm, PlanForm, RequestedPairingForm,
+from .forms import (DivisionForm, EventForm, MatchEditForm, MeetingForm, OrganizerRequestForm, PlanForm, RequestedPairingForm,
                     ScoreForm, StaffEntryForm, StaffForm, SubstituteForm)
 from .models import Division, Entry, Event, EventRole, Match, Meeting, MeetingPlan, RequestedPairing, ScoreAudit
 from .permissions import can_change_staff, can_manage, is_organizer, manager_required, roles_for, scorekeeper_required
-from .services import playoffs, proposals, registration, roster, scheduling
+from .services import organizers, playoffs, proposals, registration, roster, scheduling
 from .services.dates import focus_meeting, today
 from .services.lineups import snapshot_lineup
 from .services.scheduling import fmt_time
@@ -47,9 +47,49 @@ def dashboard(request):
                      'disputes': disputes, 'unplaced': unplaced, 'next_draft': draft,
                      'entries': Entry.objects.filter(division__event=e, status=Entry.ACTIVE).count()})
     if not rows and not is_organizer(user):
-        messages.info(request, 'The organizer dashboard is for event directors and staff.')
-        return redirect('events:home')
-    return render(request, 'events/organize/dashboard.html', {'rows': rows, 'can_create': is_organizer(user)})
+        return redirect('events:org_start')
+    return render(request, 'events/organize/dashboard.html', {
+        'rows': rows, 'can_create': is_organizer(user),
+        'pending_organizers': organizers.pending().count() if user.is_superuser else 0})
+
+
+@login_required
+def organizer_start(request):
+    """Ask to become an organizer. Only a site admin can say yes."""
+    if is_organizer(request.user):
+        return redirect('events:org_dashboard')
+    req = organizers.request_for(request.user)
+    form = OrganizerRequestForm(request.POST or None, initial={
+        f: getattr(req, f) for f in ('organization', 'location', 'note')} if req else None)
+    if request.method == 'POST' and form.is_valid():
+        organizers.ask(request.user, form.cleaned_data)
+        messages.success(request, 'Request sent. You will see the answer on this page.')
+        return redirect('events:org_start')
+    return render(request, 'events/organize/start.html', {'form': form, 'req': req})
+
+
+@login_required
+def organizer_requests(request):
+    """Site admins approve, add and remove organizers."""
+    if not request.user.is_superuser:
+        raise Http404
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        try:
+            if action in ('approve', 'decline'):
+                req = organizers.decide(request.user, _int_or_none(request.POST.get('request')), action == 'approve')
+                messages.success(request, f'{req.organization}: {req.get_status_display().lower()}.')
+            elif action == 'add':
+                user = organizers.add_by_email(request.user, request.POST.get('email', ''))
+                messages.success(request, f'{user.email} can now create events.')
+            elif action == 'remove':
+                player = organizers.remove(_int_or_none(request.POST.get('user')))
+                messages.success(request, f'{player.display_name} can no longer create events.')
+        except organizers.OrganizerError as exc:
+            messages.error(request, str(exc))
+        return redirect('events:org_requests')
+    return render(request, 'events/organize/requests.html', {
+        'pending': organizers.pending(), 'organizers': organizers.current()})
 
 
 @login_required

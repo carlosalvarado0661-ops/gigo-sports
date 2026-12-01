@@ -1,0 +1,15 @@
+{% extends "events/base.html" %}
+{% block title %}Become an organizer{% endblock %}
+{% block content %}
+<div class="card auth-card">
+  <header class="page-head"><h1>Run matches at your own courts</h1><p>Organizers create leagues and tournaments, plan each week, and keep scores and standings.</p></header>
+  {% if req.status == 'pending' %}<div class="card callout" role="status"><strong>Your request is waiting for approval.</strong> You can still correct the details below.</div>
+  {% elif req.status == 'declined' %}<div class="card warn" role="status">Your last request was not approved. You can add details and ask again.</div>{% endif %}
+  <form method="post" class="form">
+    {% csrf_token %}
+    {% include "events/partials/form_fields.html" %}
+    <button type="submit" class="btn block">{% if req.status == 'pending' %}Update request{% else %}Send request{% endif %}</button>
+  </form>
+  <p class="helptext" style="margin-top:14px">The GIGO Sports team sees your name and email with this request.</p>
+</div>
+{% endblock %}

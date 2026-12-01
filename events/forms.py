@@ -1,10 +1,21 @@
 from django import forms
 from django.db.models import Q
 
+from users.models import OrganizerRequest
+
 from .models import Division, Entry, Event, EventRole, Match, Meeting, MeetingPlan, Sport
 
 DATE = forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d')
 TIME = forms.TimeInput(attrs={'type': 'time'}, format='%H:%M')
+
+
+class OrganizerRequestForm(forms.ModelForm):
+    class Meta:
+        model = OrganizerRequest
+        fields = ['organization', 'location', 'note']
+        widgets = {'note': forms.Textarea(attrs={'rows': 3})}
+        labels = {'note': 'Anything we should know (optional)'}
+        help_texts = {'location': 'Venue, or city and state.'}
 
 
 class EventForm(forms.ModelForm):

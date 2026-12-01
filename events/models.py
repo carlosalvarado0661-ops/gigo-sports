@@ -85,13 +85,15 @@ class Event(models.Model):
     def __str__(self):
         return self.name
 
+    RESERVED_SLUGS = ('new', 'start', 'requests')      # pages under /organize/
+
     def save(self, *args, **kwargs):
         if self.sport_id is None:
             self.sport = Sport.default()
         if not self.slug:
             base = slugify(self.name)[:120] or 'event'
             slug, n = base, 2
-            while Event.objects.filter(slug=slug).exclude(pk=self.pk).exists():
+            while slug in self.RESERVED_SLUGS or Event.objects.filter(slug=slug).exclude(pk=self.pk).exists():
                 slug, n = f'{base}-{n}', n + 1
             self.slug = slug
         super().save(*args, **kwargs)

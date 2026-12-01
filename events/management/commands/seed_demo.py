@@ -1,7 +1,7 @@
 """Create repeatable, fictional demo data.
 
     python manage.py seed_demo           # create (refuses to duplicate)
-    python manage.py seed_demo --reset   # delete demo data and recreate
+    python manage.py seed_demo --reset   # delete the demo events and recreate them
 
 All demo accounts use @example.com addresses and the same password.
 """
@@ -11,9 +11,10 @@ from datetime import time, timedelta
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
-from events.models import Division, Entry, Event, EventRole, Match, Meeting, MeetingPlan
+from events.models import Division, Event, EventRole, Match, Meeting, MeetingPlan
 from events.services import playoffs, registration, scheduling, scoring
 from users.models import Player
 
@@ -33,23 +34,29 @@ PLAYER_NAMES = [
     'Rowan Ellis', 'Emerson Hale', 'Finley Moss', 'Sage Navarro', 'Blake Cormier', 'Jesse Wynn',
     'Parker Lund', 'Kendall Ames', 'Micah Stroud', 'Ari Delgado', 'Dakota Reyes', 'Lane Petrov',
 ]
+DEMO_EMAILS = [key + DEMO_DOMAIN for key, _, _ in STAFF] + [f'admin{DEMO_DOMAIN}'] + [
+    f'p{i:02d}{DEMO_DOMAIN}' for i in range(1, len(PLAYER_NAMES) + 1)]
+DEMO_EVENTS = ['Riverside Tuesday League', 'Saturday Scramble Social', 'Fall Classic Doubles', 'Harvest Cup',
+               'Members Night Scramble']
+PRIVATE_CODE = 'MEMB26'
 
 
 class Command(BaseCommand):
     help = 'Create fictional demo data for the pickleball app.'
 
     def add_arguments(self, parser):
-        parser.add_argument('--reset', action='store_true', help='Delete existing demo data first.')
+        parser.add_argument('--reset', action='store_true', help='Delete the existing demo events first.')
 
     def handle(self, *args, **opts):
         User = get_user_model()
-        demo_users = User.objects.filter(email__endswith=DEMO_DOMAIN)
-        if demo_users.exists():
-            if not opts['reset']:
-                self.stdout.write(self.style.WARNING('Demo data already exists. Use --reset to recreate it.'))
-                return
-            self._reset(demo_users)
-        with transaction.atomic():
+        demo_users = User.objects.filter(email__in=DEMO_EMAILS)
+        exists = demo_users.exists()
+        if exists and not opts['reset']:
+            self.stdout.write(self.style.WARNING('Demo data already exists. Use --reset to recreate it.'))
+            return
+        with transaction.atomic():      # a failed reset leaves the old demo in place
+            if exists:
+                self._reset(demo_users)
             self._create()
         self.stdout.write(self.style.SUCCESS('Demo data created.'))
         self.stdout.write(f'All demo accounts use the password: {PASSWORD}')
@@ -60,25 +67,35 @@ class Command(BaseCommand):
 
     # ------------------------------------------------------------------
     def _reset(self, demo_users):
-        events = Event.objects.filter(director__in=demo_users)
-        for e in events:
+        """Delete the demo events and unused demo accounts. Anything else is kept.
+
+        Events made while signed in as a demo organizer, and demo players who
+        take part in other events, stay as they are.
+        """
+        for e in Event.objects.filter(director__in=demo_users).filter(
+                Q(name__in=DEMO_EVENTS) | Q(join_code=PRIVATE_CODE)):
             Division.objects.filter(event=e).update(champion=None)
             Match.objects.filter(event=e).delete()
             e.delete()
-        Entry.objects.filter(player1__in=demo_users).delete()
-        demo_users.delete()
-        self.stdout.write('Previous demo data removed.')
+        kept = set(demo_users.filter(Q(directed_events__isnull=False) | Q(entries_as_p1__isnull=False)
+                                     | Q(entries_as_p2__isnull=False) | Q(lineups__isnull=False)
+                                     | Q(event_roles__isnull=False)).values_list('pk', flat=True))
+        demo_users.exclude(pk__in=kept).delete()
+        self.stdout.write('Previous demo events removed.' + (
+            f' {len(kept)} demo account(s) kept because other events use them.' if kept else ''))
 
     def _user(self, key, name, organizer=False, superuser=False):
         User = get_user_model()
         email = key + DEMO_DOMAIN
-        u = User.objects.create_user(username=email, email=email, password=PASSWORD,
-                                     first_name=name.split()[0], last_name=name.split()[-1])
-        if superuser:
-            u.is_staff = u.is_superuser = True
-            u.save()
-        Player.objects.create(user=u, display_name=name, is_organizer=organizer,
-                              skill_level=random.Random(key).choice(['beginner', 'intermediate', 'advanced']))
+        u = User.objects.filter(email=email).first() or User(username=email, email=email)
+        u.first_name, u.last_name = name.split()[0], name.split()[-1]
+        u.is_staff = u.is_superuser = superuser
+        u.is_active = True
+        u.set_password(PASSWORD)
+        u.save()
+        Player.objects.update_or_create(user=u, defaults={
+            'display_name': name, 'is_organizer': organizer,
+            'skill_level': random.Random(key).choice(['beginner', 'intermediate', 'advanced'])})
         return u
 
     def _score_all(self, matches, director, rng):
@@ -196,7 +213,7 @@ class Command(BaseCommand):
         private = Event.objects.create(
             name='Members Night Scramble', kind=Event.KIND_TOURNAMENT, venue='Oak Hollow Club (members)',
             start_date=day(8), status=Event.STATUS_UPCOMING, registration_status=Event.REG_OPEN,
-            visibility=Event.VIS_PRIVATE, director=director, join_code='MEMB26')
+            visibility=Event.VIS_PRIVATE, director=director, join_code=PRIVATE_CODE)
         pdiv = Division.objects.create(event=private, level='advanced', category='mixed',
                                        format=Division.SCRAMBLE, capacity=12)
         for player in p[:4]:

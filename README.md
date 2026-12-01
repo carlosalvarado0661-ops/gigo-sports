@@ -25,7 +25,7 @@ environment at `.\djangovenv`.
 # 3. Create / update the database tables
 .\djangovenv\Scripts\python.exe manage.py migrate
 
-# 4. Load the fictional demo data (use --reset to wipe and recreate it)
+# 4. Load the fictional demo data (--reset recreates the demo events and keeps any others)
 .\djangovenv\Scripts\python.exe manage.py seed_demo --reset
 
 # 5. Run the tests
@@ -67,7 +67,7 @@ addresses are fictional (`@example.com`).
 | Player (returning) | `player@example.com` | Home → *My events* shows the next match. Join *Saturday Scramble Social* in two taps |
 | Spectator | `spectator@example.com` (or logged out) | View-only: live round, schedules, standings |
 | Players | `p01@example.com` … `p24@example.com` | Rostered players. Scramble players include `p13`–`p19`. `p20` plays in two Fall Classic divisions |
-| Admin fallback | `admin@example.com` | Django Admin at `/admin/`. Not needed for normal use |
+| Site admin | `admin@example.com` | **Organize → Organizers**: approve, add or remove organizers. Django Admin at `/admin/` is only a fallback |
 
 ### Demo events
 
@@ -94,6 +94,8 @@ addresses are fictional (`@example.com`).
 | `/users/profile/` | My profile: photo, flag, skill level, match statistics |
 | `/users/profile/edit/` | Edit profile and photo |
 | `/organize/` | Organizer dashboard |
+| `/organize/start/` | Ask to become an organizer (also linked from the profile) |
+| `/organize/requests/` | Site admins approve, add and remove organizers |
 | `/organize/<event>/meetings/<n>/` | Weekly planner: settings, live target analysis, generate, edit, publish |
 | `/organize/<event>/courts/` | Court-by-court event-day view with quick score entry |
 
