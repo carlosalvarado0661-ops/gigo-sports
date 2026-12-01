@@ -12,6 +12,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 
 from ..models import Division, Entry
+from .lineups import refresh_entry_lineups
 
 
 class RegistrationError(Exception):
@@ -24,12 +25,22 @@ class DivisionFull(RegistrationError):
 
 def find_entry_for(user, division):
     return (Entry.objects.filter(division=division, status=Entry.ACTIVE)
-            .filter(Q(player1=user) | Q(player2=user)).first())
+            .filter(Q(player1=user) | Q(player2=user, partner_status=Entry.CONFIRMED)).first())
+
+
+def release_invites(user, division):
+    """Once a player is on a team, their other partner requests in the division are declined."""
+    for e in Entry.objects.filter(division=division, player2=user, status=Entry.ACTIVE,
+                                  partner_status=Entry.PENDING).select_related('division'):
+        e.player2, e.partner_status = None, Entry.NEEDED
+        e.save(update_fields=['player2', 'partner_status'])
+        refresh_entry_lineups(e)
 
 
 def resolve_partner(text):
     """Return (user, name) for the partner field: an email of an existing
-    player links their account, anything else is stored as a name."""
+    player links their account, anything else is stored as a name. An unknown
+    email is refused: stored as a name it would appear on public pages."""
     text = (text or '').strip()
     if not text:
         return None, ''
@@ -37,6 +48,8 @@ def resolve_partner(text):
         user = get_user_model().objects.filter(email__iexact=text).first()
         if user:
             return user, ''
+        raise RegistrationError('No player account uses that email. Enter their name instead, '
+                                'or ask them to sign up first.')
     return None, text[:80]
 
 
@@ -64,14 +77,19 @@ def register(user, division, partner='', team_name='', by_staff=False):
                 if partner_user and partner_user.pk == user.pk:
                     raise RegistrationError('You cannot partner with yourself.')
                 if partner_user and find_entry_for(partner_user, division):
-                    raise RegistrationError('Your partner is already registered in this division.')
+                    raise RegistrationError('That player is already registered in this division.')
 
             taken = set(division.active_entries().values_list('spot', flat=True))
             free = next((s for s in range(1, division.capacity + 1) if s not in taken), None)
             if free is None:
                 raise DivisionFull(f'Sorry — {division.name} is full.')
             entry = Entry.objects.create(division=division, player1=user, player2=partner_user,
-                                         player2_name=partner_name, team_name=team_name[:80], spot=free)
+                                         player2_name=partner_name, team_name=team_name[:80], spot=free,
+                                         partner_status=(Entry.PENDING if partner_user and not by_staff
+                                                         else Entry.CONFIRMED))
+            release_invites(user, division)
+            if partner_user and by_staff:
+                release_invites(partner_user, division)
             return entry, True
     except IntegrityError:
         existing = find_entry_for(user, division)

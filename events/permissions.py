@@ -5,7 +5,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 
-from .models import Entry, Event, EventRole
+from .models import Entry, Event, EventRole, Match
 
 SESSION_KEY = 'invited_events'
 
@@ -33,6 +33,11 @@ def roles_for(user, event):
 def can_manage(user, event):
     """Director or co-admin: roster, schedule, results, settings."""
     return bool(roles_for(user, event) & {'director', EventRole.COADMIN})
+
+
+def can_change_staff(user, event):
+    """Only the director (or a site admin) decides who else has access."""
+    return 'director' in roles_for(user, event)
 
 
 def can_keep_score(user, event):
@@ -68,19 +73,38 @@ def can_view(request, event):
     return has_invite(request, event) or is_participant(user, event)
 
 
+def match_is_public(match):
+    """False while the match belongs to a week the director has not published.
+    Playoff matches become public when their seeds are published."""
+    return match.stage == Match.PLAYOFF or match.meeting is None or match.meeting.is_published
+
+
+def can_view_match(request, match):
+    if not can_view(request, match.event):
+        return False
+    return match_is_public(match) or can_manage(request.user, match.event)
+
+
+def can_staff_score(user, match):
+    """Managers may score any match; scorekeepers only published ones."""
+    if can_manage(user, match.event):
+        return True
+    return can_keep_score(user, match.event) and match_is_public(match)
+
+
 def can_submit_score(user, match):
     """Return (allowed, reason). Used for both the button and the POST."""
     event = match.event
     if not user.is_authenticated:
         return False, 'Sign in to enter scores.'
-    if can_keep_score(user, event):
+    if can_staff_score(user, match):
         return True, ''
+    if not match_is_public(match):
+        return False, 'This schedule is not published yet.'
     if not match.has_user(user):
         return False, 'Only staff and the players in this match can enter its score.'
     if not event.player_scoring:
         return False, 'The director has turned off player scoring for this event.'
-    if match.meeting and not match.meeting.is_published:
-        return False, 'This schedule is not published yet.'
     if match.is_done:
         return False, 'This score is already recorded. Ask the director or a scorekeeper to correct it.'
     return True, ''
@@ -90,6 +114,7 @@ def get_viewable_event(request, slug):
     event = get_object_or_404(Event, slug=slug)
     if not can_view(request, event):
         raise Http404('Event not found')
+    request.current_sport = event.sport
     return event
 
 
@@ -103,6 +128,7 @@ def manager_required(view):
         event = get_object_or_404(Event, slug=slug)
         if not can_manage(request.user, event):
             raise Http404('Event not found')
+        request.current_sport = event.sport
         return view(request, event, *args, **kwargs)
     return wrapper
 
@@ -115,5 +141,6 @@ def scorekeeper_required(view):
         event = get_object_or_404(Event, slug=slug)
         if not can_keep_score(request.user, event):
             raise Http404('Event not found')
+        request.current_sport = event.sport
         return view(request, event, *args, **kwargs)
     return wrapper

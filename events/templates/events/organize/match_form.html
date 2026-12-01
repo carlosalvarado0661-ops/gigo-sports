@@ -8,7 +8,7 @@
   {% csrf_token %}
   {{ form.non_field_errors }}
   <div class="form-grid two">
-    {% for f in form %}<p {% if f.name == 'reschedule_note' %}style="grid-column:1/-1"{% endif %}>{{ f.label_tag }}{{ f }}{{ f.errors }}</p>{% endfor %}
+    {% for f in form %}<p {% if f.name == 'reschedule_note' %}style="grid-column:1/-1"{% endif %}><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{{ f.errors }}</p>{% endfor %}
   </div>
   <div class="btn-row">
     <button class="btn" type="submit">Save</button>

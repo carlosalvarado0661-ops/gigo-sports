@@ -1,4 +1,4 @@
-# Pickleball Events — local pilot
+# GIGO Sports — local pilot
 
 A Django web app for running pickleball **multiweek leagues** and **tournaments**:
 
@@ -48,6 +48,12 @@ $env:DJANGO_EXTRA_HOSTS = "192.168.1.50"   # your PC's IP address (see: ipconfig
 Windows Firewall may ask for permission the first time. Then open
 `http://192.168.1.50:8000/` on the phone, using your PC's address.
 
+**Install it like a phone app (optional):** on this PC, Chrome and Edge can install the
+site from `http://127.0.0.1:8000/` using the install icon in the address bar. On a phone,
+iPhone Safari offers *Share → Add to Home Screen*. Android's full install and the offline
+page need HTTPS, so they will not work over a plain `http://192.168…` address. This is an
+installable web app; native App Store / Play Store apps remain in the backlog.
+
 ## Demo accounts
 
 Every demo account uses the password **`PickleDemo!2026`**. All names and
@@ -77,7 +83,9 @@ addresses are fictional (`@example.com`).
 
 | URL | Page |
 |---|---|
-| `/` | Home: Live now · Open for registration (grouped by date) · My events. Has a join-code box |
+| `/` | Pick a sport on the first visit; afterwards goes straight to that sport |
+| `/sports/` | All sports (the switch link in the header) |
+| `/sports/pickleball/` | Sport home: Live now · Open for registration (grouped by date) · My events. Has a join-code box |
 | `/events/` | All public events (where you land after logging out) |
 | `/e/<event>/` | Event page: sticky Join bar, current round, divisions, invitation link, QR code, text-message link |
 | `/e/<event>/register/` | The single confirmation screen. Asks for a division or partner only when needed |

@@ -1,0 +1,11 @@
+<header class="page-head">
+  <h1>{{ event.name }}</h1>
+  <p>{{ event.venue }} · {{ event.start_date|date:"M j" }}{% if event.end_date and event.end_date != event.start_date %}–{{ event.end_date|date:"M j" }}{% endif %}</p>
+</header>
+<nav class="steps" aria-label="{{ event.name }}">
+  <a href="{{ event.get_absolute_url }}" {% if tab == 'overview' %}class="on" aria-current="page"{% endif %}>Overview</a>
+  <a href="{% url 'events:schedule' event.slug %}" {% if tab == 'schedule' %}class="on" aria-current="page"{% endif %}>Schedule</a>
+  <a href="{% url 'events:standings' event.slug %}" {% if tab == 'standings' %}class="on" aria-current="page"{% endif %}>Standings</a>
+  {% if my_entries or tab == 'me' %}<a href="{% url 'events:me' event.slug %}" {% if tab == 'me' %}class="on" aria-current="page"{% endif %}>My schedule</a>{% endif %}
+  {% if can_manage %}<a href="{% url 'events:org_event' event.slug %}">Manage</a>{% elif can_score %}<a href="{% url 'events:org_courts' event.slug %}">Score desk</a>{% endif %}
+</nav>

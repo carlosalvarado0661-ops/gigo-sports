@@ -6,7 +6,7 @@ from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from .forms import EmailLoginForm, ProfileForm, SignupForm
-from .models import Player
+from .models import Player, fallback_name
 
 
 def safe_next(request):
@@ -42,7 +42,7 @@ def register(request):
 def profile(request):
     player, _ = Player.objects.get_or_create(
         user=request.user,
-        defaults={'display_name': request.user.get_full_name() or request.user.email or request.user.username})
+        defaults={'display_name': fallback_name(request.user)})
     nxt = safe_next(request)
     if request.method == 'POST':
         form = ProfileForm(request.POST, instance=player)

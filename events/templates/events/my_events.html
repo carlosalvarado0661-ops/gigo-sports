@@ -2,13 +2,13 @@
 {% block title %}My events{% endblock %}
 {% block content %}
 <h1>My events</h1>
-<p class="muted">Soonest match first.</p>
+{% include "events/partials/partner_invites.html" %}
 {% for row in mine %}
   {% include "events/partials/my_event_card.html" with row=row %}
-{% empty %}
+{% empty %}{% if not partner_invites %}
   <div class="card empty-state">
     <p>You haven't joined any events yet.</p>
     <a class="btn join" href="{% url 'events:home' %}#open-h">Find an event</a>
   </div>
-{% endfor %}
+{% endif %}{% endfor %}
 {% endblock %}

@@ -2,15 +2,13 @@
 {% block title %}Sign up{% endblock %}
 {% block content %}
 <div class="card auth-card">
-  <h1>Create your player account</h1>
-  <p class="muted">Enter these once. Joining events afterwards takes two taps.</p>
+  <header class="page-head"><h1>Create your account</h1><p>Enter this once. Joining events then takes two taps.</p></header>
   <form action="{% url 'users:register' %}" method="post" class="form" data-once>
     {% csrf_token %}
-    {{ form.non_field_errors }}
-    {{ form.as_p }}
+    {% include "events/partials/form_fields.html" %}
     <input type="hidden" name="next" value="{{ next }}">
-    <button type="submit" class="btn block join" data-busy="Creating…">Sign up</button>
+    <button type="submit" class="btn block" data-busy="Creating…">Sign up</button>
   </form>
-  <p style="margin-top:14px">Already have an account? <a href="{% url 'users:login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Log in</a></p>
+  <p style="margin-top:20px;text-align:center">Already have an account? <a href="{% url 'users:login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Log in</a></p>
 </div>
 {% endblock %}

@@ -1,5 +1,7 @@
+from . import sports
 from .models import Event, EventRole
 from .permissions import is_organizer
+from .services.partners import invites_for
 
 
 def nav(request):
@@ -8,4 +10,5 @@ def nav(request):
     if user.is_authenticated:
         show_organize = (is_organizer(user) or Event.objects.filter(director=user).exists()
                          or EventRole.objects.filter(user=user).exists())
-    return {'show_organize': show_organize, 'app_name': 'Pickleball Events'}
+    return {'current_sport': sports.current(request), 'partner_invites': list(invites_for(user)),
+            'show_organize': show_organize, 'app_name': 'GIGO Sports'}

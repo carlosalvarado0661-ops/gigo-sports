@@ -36,7 +36,8 @@ The director picks one official basis per event (Settings → *Official ranking 
 
 * A match is one game with a winner; tied scores are rejected. Scores 0–99.
   (Game-to-11/win-by-2 is not enforced, so rally variants and timed games work.)
-* Directors, co-admins and that event's scorekeepers can enter and correct any score.
+* Directors and co-admins can enter and correct any score. That event's scorekeepers can do so for published weeks.
+* Only the director (or a site admin) can add or remove co-admins and scorekeepers.
 * Players can submit a score **only** for their own match, **only** when the
   director has enabled player scoring, only after the week is published, and only
   once. A recorded score must be corrected by staff.
@@ -63,9 +64,20 @@ The director picks one official basis per event (Settings → *Official ranking 
 
 * Withdrawals and substitutions always show a **preview** of the affected
   matches before anything changes.
-* On withdrawal, completed results stay exactly as played. For each future match
-  the director chooses **forfeit**, **cancel**, or **keep for now** (to re-pair or
-  substitute later). The spot is freed.
+* **Withdrawal (decided by the project owner):** played results stay as they are.
+  The withdrawn team or player automatically loses every remaining published
+  match and the opponents win by default (11–0 unless the event sets another
+  forfeit score). The spot is freed.
+* *Provisional details:* matches in unpublished draft weeks are removed instead
+  of awarded, and the director regenerates the draft. In a scramble, the
+  withdrawn player's partner for that match is not charged a loss. A playoff
+  opponent who is not known yet wins by default once they are.
+  To avoid default losses, make a substitution before withdrawing.
+* **Doubles partners:** a partner with an account must accept. The team holds its
+  spot and can be scheduled meanwhile; the partner is not named publicly until
+  they accept. After a decline, the player who registered picks someone else.
+  Teams and substitutes added by staff, and guest partners entered by name, are confirmed at once.
+* A withdrawn player keeps view access to a private event so they can see past results.
 * **Fixed doubles substitution:** the team keeps its standings row. Completed
   matches keep the players who actually played (lineup snapshot); only future
   matches use the new lineup.

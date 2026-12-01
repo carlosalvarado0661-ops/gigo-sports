@@ -1,14 +1,17 @@
 {% extends "events/base.html" %}
-{% block title %}Your profile{% endblock %}
+{% block title %}Account{% endblock %}
 {% block content %}
 <div class="card auth-card">
-  <h1>Your player profile</h1>
-  <p class="muted">Signed in as {{ user.email }}</p>
+  <header class="page-head"><h1>Account</h1><p>{{ user.email }}</p></header>
   <form method="post" class="form">
     {% csrf_token %}
-    {{ form.as_p }}
+    {% include "events/partials/form_fields.html" %}
     <input type="hidden" name="next" value="{{ next }}">
     <button type="submit" class="btn block">Save</button>
   </form>
 </div>
+<form action="{% url 'users:logout' %}" method="post" class="narrow">
+  {% csrf_token %}
+  <button type="submit" class="btn light block">Log out</button>
+</form>
 {% endblock %}

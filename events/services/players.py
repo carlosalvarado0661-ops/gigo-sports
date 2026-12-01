@@ -12,8 +12,8 @@ from .standings import division_standings
 def user_entries(user, active_only=True):
     if not user.is_authenticated:
         return Entry.objects.none()
-    qs = Entry.objects.filter(Q(player1=user) | Q(player2=user)).select_related(
-        'division', 'division__event', 'player1', 'player2')
+    qs = Entry.objects.filter(Q(player1=user) | Q(player2=user, partner_status=Entry.CONFIRMED)).select_related(
+        'division', 'division__event__sport', 'player1', 'player2')
     if active_only:
         qs = qs.filter(status=Entry.ACTIVE)
     return qs
@@ -73,10 +73,10 @@ def meeting_byes(user, meeting):
     return times
 
 
-def live_events(request):
+def live_events(request, sport):
     from ..permissions import can_view
     out = []
-    for event in Event.objects.filter(status=Event.STATUS_LIVE).order_by('start_date'):
+    for event in Event.objects.filter(sport=sport, status=Event.STATUS_LIVE).order_by('start_date'):
         if not can_view(request, event) or (event.visibility != Event.VIS_PUBLIC
                                             and not _is_in(request.user, event)):
             continue
@@ -99,10 +99,10 @@ def _is_in(user, event):
     return can_keep_score(user, event) or is_participant(user, event)
 
 
-def open_for_registration():
+def open_for_registration(sport):
     """Public events with open divisions, grouped by start date."""
     groups = OrderedDict()
-    qs = (Event.objects.filter(visibility=Event.VIS_PUBLIC, registration_status=Event.REG_OPEN,
+    qs = (Event.objects.filter(sport=sport, visibility=Event.VIS_PUBLIC, registration_status=Event.REG_OPEN,
                                status__in=[Event.STATUS_UPCOMING, Event.STATUS_LIVE])
           .order_by('start_date', 'name').prefetch_related('divisions', 'meetings'))
     for event in qs:
@@ -113,10 +113,12 @@ def open_for_registration():
     return groups
 
 
-def my_events(user):
-    """The player's events, the one with the soonest next match first."""
+def my_events(user, sport=None):
+    """The player's events (in one sport, or all), the soonest next match first."""
     seen = OrderedDict()
     for e in user_entries(user):
+        if sport is not None and e.division.event.sport_id != sport.pk:
+            continue
         seen.setdefault(e.division.event_id, e.division.event)
     rows = []
     for event in seen.values():

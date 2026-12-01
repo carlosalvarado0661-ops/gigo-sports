@@ -3,29 +3,37 @@
 {% block title %}Withdraw {{ entry.name }}{% endblock %}
 {% block content %}
 {% include "events/organize/_nav.html" %}
-<h1>Withdraw {{ entry.name }}</h1>
-<p class="muted">{{ entry.division.name }}. Preview below — nothing changes until you confirm.</p>
+<header class="page-head"><h1>Withdraw {{ entry.name }}</h1><p>{{ entry.division.name }}. Nothing changes until you confirm.</p></header>
 
-<h2>Completed results ({{ completed|length }}) — kept as played</h2>
-{% for m in completed %}{% match_card m %}{% empty %}<p class="muted">None.</p>{% endfor %}
+{% if not entry.is_active %}
+  <div class="card callout">{{ entry.name }} has already withdrawn.</div>
+{% else %}
+<h2>Lost by default ({{ forfeit|length }})</h2>
+<p class="muted">The opponents win each of these {{ event.forfeit_points }}–0.{% if entry.division.is_scramble %} The withdrawn player's partner for the match is not charged a loss.{% endif %}</p>
+<div class="grid two">{% for m in forfeit %}{% match_card m %}{% empty %}<p class="muted">No remaining published matches.</p>{% endfor %}</div>
 
-<form method="post" data-once>
+{% if wait %}
+<h2>Waiting for an opponent ({{ wait|length }})</h2>
+<p class="muted">The opponent wins by default as soon as they are known.</p>
+<div class="grid two">{% for m in wait %}{% match_card m %}{% endfor %}</div>
+{% endif %}
+
+{% if remove %}
+<h2>Removed, not counted ({{ remove|length }})</h2>
+<p class="muted">These are in draft weeks players have not seen, or both sides have withdrawn. Generate draft weeks again afterwards.</p>
+<div class="grid two">{% for m in remove %}{% match_card m %}{% endfor %}</div>
+{% endif %}
+
+<h2>Kept as played ({{ completed|length }})</h2>
+<div class="grid two">{% for m in completed %}{% match_card m %}{% empty %}<p class="muted">No played matches.</p>{% endfor %}</div>
+
+<form method="post" data-once style="margin-top:28px">
   {% csrf_token %}
-  <h2>Future matches ({{ future|length }}) — choose what happens</h2>
-  {% for m in future %}
-    <div class="card flat">
-      {% match_card m %}
-      <div class="btn-row" style="margin-top:8px" role="radiogroup" aria-label="Resolution">
-        <label><input type="radio" name="m{{ m.pk }}" value="forfeit" checked> Forfeit — opponent wins {{ event.forfeit_points }}–0</label>
-        <label><input type="radio" name="m{{ m.pk }}" value="cancel"> Cancel — not counted for anyone</label>
-        <label><input type="radio" name="m{{ m.pk }}" value="keep"> Keep for now (edit or substitute later)</label>
-      </div>
-    </div>
-  {% empty %}
-    <p class="muted">No future matches.</p>
-  {% endfor %}
-  <p>The entry frees its spot. Its completed results and the players who earned them stay in the standings.</p>
-  <button class="btn danger" type="submit" data-busy="Applying…">Confirm withdrawal</button>
-  <a class="btn ghost" href="{% url 'events:org_roster' event.slug %}">Cancel</a>
+  <p class="muted">Need someone to take over instead? <a href="{% url 'events:org_substitute' event.slug entry.pk %}">Make a substitution</a> before withdrawing.</p>
+  <div class="btn-row">
+    <button class="btn danger" type="submit" data-busy="Applying…">Confirm withdrawal</button>
+    <a class="btn ghost" href="{% url 'events:org_roster' event.slug %}">Cancel</a>
+  </div>
 </form>
+{% endif %}
 {% endblock %}

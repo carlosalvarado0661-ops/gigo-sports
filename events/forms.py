@@ -1,6 +1,7 @@
 from django import forms
+from django.db.models import Q
 
-from .models import Division, Entry, Event, EventRole, Match, Meeting, MeetingPlan
+from .models import Division, Entry, Event, EventRole, Match, Meeting, MeetingPlan, Sport
 
 DATE = forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d')
 TIME = forms.TimeInput(attrs={'type': 'time'}, format='%H:%M')
@@ -9,7 +10,7 @@ TIME = forms.TimeInput(attrs={'type': 'time'}, format='%H:%M')
 class EventForm(forms.ModelForm):
     class Meta:
         model = Event
-        fields = ['name', 'kind', 'venue', 'address', 'start_date', 'end_date', 'description',
+        fields = ['sport', 'name', 'kind', 'venue', 'address', 'start_date', 'end_date', 'description',
                   'visibility', 'status', 'registration_status', 'player_scoring', 'ranking_basis',
                   'forfeit_points']
         widgets = {'start_date': DATE, 'end_date': DATE, 'description': forms.Textarea(attrs={'rows': 3})}
@@ -19,7 +20,14 @@ class EventForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        offered = Sport.objects.filter(Q(is_active=True) | Q(pk=self.instance.sport_id))
+        self.fields['sport'].queryset = offered
+        self.fields['sport'].empty_label = None
+        if offered.count() < 2:
+            del self.fields['sport']     # nothing to choose: the event keeps or gets the only sport
         if self.instance.pk and self.instance.play_started:
+            if 'sport' in self.fields:
+                self.fields['sport'].disabled = True
             self.fields['kind'].disabled = True
             self.fields['kind'].help_text = 'Locked: play has started.'
             if self.instance.divisions.filter(seeds_published=True).exists():
@@ -179,7 +187,7 @@ class JoinForm(forms.Form):
     division = forms.ModelChoiceField(queryset=Division.objects.none(), widget=forms.RadioSelect,
                                       empty_label=None)
     partner = forms.CharField(required=False, max_length=120, label='Partner’s name or email',
-                              help_text='If your partner has an account, use their email to link it.')
+                              help_text='Use their email if they have an account, and they will be asked to accept. Otherwise enter their name.')
     team_name = forms.CharField(required=False, max_length=80, label='Team name (optional)')
 
     def __init__(self, *args, divisions=None, **kwargs):

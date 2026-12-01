@@ -1,7 +1,7 @@
 {% extends "events/base.html" %}
 {% block title %}Events{% endblock %}
 {% block content %}
-<h1>Events</h1>
+<h1>{{ current_sport.name }} events</h1>
 <p class="muted">Public leagues and tournaments. Tap any event to follow schedules, scores and standings — no account needed.</p>
 {% with live=by_status.live upcoming=by_status.upcoming completed=by_status.completed %}
 <h2>Live now</h2>

@@ -1,4 +1,4 @@
-"""Root URL configuration for the Pickleball Events pilot."""
+"""Root URL configuration for the GIGO Sports pilot."""
 from django.contrib import admin
 from django.urls import include, path
 

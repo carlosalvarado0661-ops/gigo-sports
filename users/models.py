@@ -19,10 +19,15 @@ class Player(models.Model):
         return self.display_name
 
 
+def fallback_name(user) -> str:
+    """Public-safe name for an account with no profile: never its email."""
+    return user.get_full_name() or f'Player {user.pk}'
+
+
 def display_name_for(user) -> str:
     if user is None:
         return ''
     try:
         return user.player.display_name
     except Player.DoesNotExist:
-        return user.get_full_name() or user.email or user.username
+        return fallback_name(user)

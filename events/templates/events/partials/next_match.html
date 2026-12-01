@@ -1,0 +1,10 @@
+{% load pb %}<div class="next-match">
+  <div class="label">{{ label|default:"Your next match" }}</div>
+  <div class="big">{{ info.match.start_time|t12|default:"Time to be decided" }}{% if info.match.court %}<span class="court">Court {{ info.match.court }}</span>{% endif %}</div>
+  {% if info.match.meeting %}<div class="when">{{ info.match.meeting.date|date:"l, M j" }} · {{ info.match.meeting.title }}</div>{% endif %}
+  <dl>
+    {% if info.partner %}<dt>Partner</dt><dd>{{ info.partner|join:" & " }}</dd>{% endif %}
+    <dt>Opponents</dt><dd>{{ info.opponents|join:" & "|default:"To be decided" }}</dd>
+    {% if info.match.was_rescheduled %}<dt>Rescheduled</dt><dd>{{ info.match.reschedule_note }}</dd>{% endif %}
+  </dl>
+</div>

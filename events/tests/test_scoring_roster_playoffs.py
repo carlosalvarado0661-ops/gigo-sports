@@ -8,7 +8,7 @@ from django.urls import reverse
 from events.models import Division, Entry, Event, EventRole, Match, MatchLineup
 from events.services import playoffs, roster, scheduling, scoring
 from events.services.standings import division_standings
-from .factories import add_role, add_teams, make_division, make_event, make_meeting, make_user
+from .factories import add_players, add_role, add_teams, make_division, make_event, make_meeting, make_user
 
 
 def row_for(rows, entry):
@@ -123,7 +123,7 @@ class ScoringPermissionTests(TestCase):
         m = w3.matches.filter(lineup__user=player).first()
         self.event.player_scoring = True
         self.event.save()
-        self.assertEqual(self.client.post(self.url(m), {'score_a': 11, 'score_b': 2}).status_code, 403)
+        self.assertEqual(self.client.post(self.url(m), {'score_a': 11, 'score_b': 2}).status_code, 404)
 
 
 class WithdrawalTests(TestCase):
@@ -136,7 +136,7 @@ class WithdrawalTests(TestCase):
         scheduling.generate_meeting(self.w)
         scheduling.publish_meeting(self.w)
 
-    def test_withdraw_after_one_match_keeps_result_and_resolves_future(self):
+    def test_withdraw_after_one_match_keeps_result_and_forfeits_the_rest(self):
         leaving = self.teams[0]
         played = Match.objects.filter(meeting=self.w).filter(a1=leaving).first() or \
             Match.objects.filter(meeting=self.w, b1=leaving).first()
@@ -147,22 +147,60 @@ class WithdrawalTests(TestCase):
         self.client.force_login(self.director)
         preview = self.client.get(reverse('events:org_withdraw', args=[self.event.slug, leaving.pk]))
         self.assertEqual(len(preview.context['completed']), 1)
-        future = preview.context['future']
+        future = preview.context['forfeit']
         self.assertEqual(len(future), 2)
-        data = {f'm{future[0].pk}': 'forfeit', f'm{future[1].pk}': 'cancel'}
-        self.client.post(reverse('events:org_withdraw', args=[self.event.slug, leaving.pk]), data)
+        self.assertEqual(Entry.objects.get(pk=leaving.pk).status, Entry.ACTIVE)   # preview changes nothing
+        self.client.post(reverse('events:org_withdraw', args=[self.event.slug, leaving.pk]))
 
         leaving.refresh_from_db()
         self.assertEqual(leaving.status, Entry.WITHDRAWN)
         played.refresh_from_db()
         self.assertEqual(played.status, Match.COMPLETED)
         self.assertEqual(sorted(played.lineup.values_list('user_id', flat=True)), original_players)
-        f0, f1 = (Match.objects.get(pk=m.pk) for m in future)
-        self.assertEqual(f0.status, Match.FORFEIT)
-        self.assertEqual(f1.status, Match.CANCELLED)
-        row = row_for(division_standings(self.div), leaving)
-        self.assertEqual((row.played, row.wins, row.losses), (2, 1, 1))   # real win + forfeit loss
+        rows = division_standings(self.div)
+        for m in (Match.objects.get(pk=m.pk) for m in future):
+            self.assertEqual(m.status, Match.FORFEIT)
+            opponent = m.b1 if m.a1_id == leaving.pk else m.a1
+            self.assertEqual(m.side_entries(m.winner_side), [opponent])
+            self.assertEqual((row_for(rows, opponent).wins, row_for(rows, opponent).points_for), (1, 11))
+        row = row_for(rows, leaving)
+        self.assertEqual((row.played, row.wins, row.losses), (3, 1, 2))   # real win + two default losses
         self.assertEqual(self.div.spots_remaining, 1)
+
+    def test_draft_week_matches_are_removed_not_awarded(self):
+        draft = make_meeting(self.event, 2, rule='rr1')
+        scheduling.generate_meeting(draft)
+        leaving = self.teams[0]
+        preview = roster.withdraw_preview(leaving)
+        self.assertEqual((len(preview['forfeit']), len(preview['remove'])), (3, 3))
+        self.assertEqual(roster.withdraw(leaving, self.director), {'forfeit': 3, 'remove': 3, 'wait': 0})
+        self.assertFalse(draft.matches.filter(status=Match.FORFEIT).exists())
+        scheduling.generate_meeting(draft)
+        self.assertEqual(draft.matches.count(), 3)      # three teams left
+        self.assertFalse(any(leaving.pk in m.entry_ids() for m in draft.matches.all()))
+
+    def test_second_withdrawal_keeps_earlier_default_result(self):
+        first, second = self.teams[0], self.teams[1]
+        roster.withdraw(first, self.director)
+        roster.withdraw(second, self.director)
+        m = next(m for m in self.w.matches.all() if set(m.entry_ids()) == {first.pk, second.pk})
+        self.assertEqual(m.side_entries(m.winner_side), [second])
+        with self.assertRaises(roster.RosterError):
+            roster.withdraw(first, self.director)
+
+    def test_scramble_partner_is_not_charged_with_the_loss(self):
+        div = make_division(self.event, fmt=Division.SCRAMBLE, capacity=8, level='beginner')
+        p = add_players(div, 4)
+        m = Match.objects.create(event=self.event, division=div, meeting=self.w, a1=p[0], a2=p[1], b1=p[2], b2=p[3])
+        roster.withdraw(p[0], self.director)
+        m.refresh_from_db()
+        self.assertEqual((m.status, m.winner_side), (Match.FORFEIT, 'B'))
+        rows = division_standings(div)
+        record = [(row_for(rows, e).played, row_for(rows, e).wins, row_for(rows, e).losses) for e in p]
+        self.assertEqual(record, [(1, 0, 1), (0, 0, 0), (1, 1, 0), (1, 1, 0)])
+        # Their own later withdrawal does not rewrite that.
+        roster.withdraw(p[1], self.director)
+        self.assertFalse(any(r.participant == p[1].pk and r.losses for r in division_standings(div)))
 
     def test_substitution_preserves_completed_lineup(self):
         team = self.teams[1]
@@ -278,3 +316,26 @@ class TournamentFlowTests(TestCase):
             scoring.record_score(m, director, 11 if a_wins else 2, 2 if a_wins else 11)
         playoffs.finish_with_leaderboard(div)
         self.assertEqual(Division.objects.get(pk=div.pk).champion_id, teams[0].pk)
+
+    def test_withdrawn_finalist_gives_the_final_to_the_other_semifinal_winner(self):
+        director = make_user('director', organizer=True)
+        event = make_event(director, kind='tournament', status=Event.STATUS_LIVE)
+        div = make_division(event, capacity=4, playoff_size=4)
+        teams = add_teams(div, 4)
+        w = make_meeting(event, 1, rule='rr1')
+        scheduling.generate_meeting(w)
+        scheduling.publish_meeting(w)
+        rank = {t.pk: i for i, t in enumerate(teams)}
+        for m in w.matches.all():
+            a = rank[m.a1_id] < rank[m.b1_id]
+            scoring.record_score(m, director, 11 if a else 4, 4 if a else 11)
+        playoffs.publish_seeds(div, [t.pk for t in teams])
+        semi1, semi2 = div.matches.filter(stage=Match.PLAYOFF, playoff_round=1).order_by('bracket_position')
+        scoring.record_score(semi1, director, 11, 3)                # seed 1 reaches the final
+        self.assertEqual(len(roster.withdraw_preview(teams[0])['wait']), 1)
+        roster.withdraw(teams[0], director)
+        self.assertIsNone(Division.objects.get(pk=div.pk).champion)  # opponent not known yet
+        scoring.record_score(semi2, director, 11, 5)
+        final = div.matches.get(stage=Match.PLAYOFF, playoff_round=2)
+        self.assertEqual(final.status, Match.FORFEIT)
+        self.assertEqual(Division.objects.get(pk=div.pk).champion, teams[1])

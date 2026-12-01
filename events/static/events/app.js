@@ -2,6 +2,11 @@
 (function () {
   'use strict';
 
+  // Keep the current tab visible when a tab row scrolls
+  document.querySelectorAll('.steps .on').forEach(function (a) {
+    var row = a.parentElement; row.scrollLeft = a.offsetLeft - (row.clientWidth - a.offsetWidth) / 2;
+  });
+
   // Copy / share invitation links
   document.querySelectorAll('[data-copy]').forEach(function (btn) {
     btn.addEventListener('click', function () {
@@ -80,7 +85,8 @@
       var cap = document.getElementById('capacity-box');
       if (cap) {
         var c = data.capacity;
-        var h = '<div class="status ' + (c.fits ? 'ok' : 'bad') + '">' + (c.fits ? 'Fits' : 'Does not fit') + '</div>';
+        var state = !c.fits ? ['bad', 'Does not fit'] : data.ready ? ['ok', 'Fits'] : ['needs_choice', 'Resolve the targets first'];
+        var h = '<div class="status ' + state[0] + '">' + state[1] + '</div>';
         h += '<div class="equation">' + data.total + ' match' + (data.total === 1 ? '' : 'es') + ' requested · ' +
           c.courts + ' court' + (c.courts === 1 ? '' : 's') + ' × ' + c.slots + ' slot' + (c.slots === 1 ? '' : 's') +
           ' = ' + c.capacity + ' match capacity</div>';
@@ -90,7 +96,7 @@
       }
     };
     var statusLabel = function (s) {
-      return { ok: '✓ Ready', needs_choice: '⚠ Needs your decision', conflict: '✕ Targets conflict', invalid: '✕ Not schedulable yet' }[s] || s;
+      return { ok: 'Ready', needs_choice: 'Needs your decision', conflict: 'Targets conflict', invalid: 'Not schedulable yet' }[s] || s;
     };
     var esc = function (s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
     var refresh = function () {
@@ -122,11 +128,15 @@
     save();
   });
 
+  // Offline page and home-screen install support
+  if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(function () {}); }
+
   // Live pages refresh every 60 seconds unless the user is typing
   if (document.body.hasAttribute('data-autorefresh')) {
     setInterval(function () {
       var a = document.activeElement;
-      if (!a || !/INPUT|TEXTAREA|SELECT/.test(a.tagName)) { window.location.reload(); }
+      var typed = Array.prototype.some.call(document.querySelectorAll('.quick-score input[type=number]'), function (i) { return i.value !== ''; });
+      if (!typed && (!a || !/INPUT|TEXTAREA|SELECT/.test(a.tagName))) { window.location.reload(); }
     }, 60000);
   }
 })();

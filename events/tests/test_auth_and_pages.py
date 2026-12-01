@@ -14,7 +14,7 @@ class AuthTests(TestCase):
             'email': 'New.Player@Test.example', 'display_name': 'New Player', 'skill_level': 'beginner',
             'password1': 'a-strong-pass-951', 'password2': 'a-strong-pass-951'})
         self.assertRedirects(resp, reverse('events:home'))
-        home = self.client.get(reverse('events:home'))
+        home = self.client.get(reverse('events:sport_home', args=['pickleball']))
         self.assertTrue(home.context['user'].is_authenticated)
         self.assertEqual(home.context['user'].email, 'new.player@test.example')
         self.assertContains(home, 'Open for registration')
@@ -119,7 +119,36 @@ class NavigationTests(TestCase):
         self.assertEqual(self.client.get('/new_topic/').status_code, 404)
 
     def test_home_is_pickleball(self):
-        resp = self.client.get('/')
+        resp = self.client.get('/', follow=True)
+        self.assertContains(resp, 'Choose your sport')
+        resp = self.client.get(reverse('events:sport_home', args=['pickleball']))
         self.assertContains(resp, 'Live now')
         self.assertContains(resp, self.event.name)
-        self.assertContains(resp, '<title>Home · Pickleball Events</title>', html=False)
+        self.assertContains(resp, '<title>Pickleball · GIGO Sports</title>', html=False)
+
+
+class InstallableAppTests(TestCase):
+    """Phones can install GIGO Sports; nothing private is cached for offline use."""
+
+    def test_manifest_and_icons(self):
+        from django.contrib.staticfiles import finders
+        data = self.client.get(reverse('events:manifest')).json()
+        self.assertEqual((data['name'], data['display'], data['start_url']), ('GIGO Sports', 'standalone', '/'))
+        for icon in data['icons']:
+            self.assertIsNotNone(finders.find(icon['src'].replace('/static/', '', 1)), icon['src'])
+        self.assertContains(self.client.get('/'), 'rel="manifest"')
+
+    def test_service_worker_only_caches_the_offline_page(self):
+        resp = self.client.get('/sw.js')
+        self.assertEqual(resp['Content-Type'], 'text/javascript')
+        self.assertEqual(resp.content.decode().count('c.add('), 1)
+        self.assertNotIn('c.put(', resp.content.decode())
+
+    def test_offline_page_has_no_account_details(self):
+        self.client.force_login(make_user('pat', 'Pat Private'))
+        self.assertNotContains(self.client.get('/offline/'), 'Pat Private')
+
+    def test_logout_available_on_phone_account_page(self):
+        self.client.force_login(make_user('pat'))
+        page = self.client.get(reverse('users:profile'))
+        self.assertContains(page, 'btn light block">Log out')

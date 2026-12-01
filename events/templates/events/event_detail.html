@@ -1,115 +1,74 @@
 {% extends "events/base.html" %}
 {% load pb %}
 {% block title %}{{ event.name }}{% endblock %}
-{% block body_class %}{% if event.is_registration_open and not my_entries %}has-joinbar{% endif %}{% endblock %}
+{% block body_class %}{% if open_divisions and event.is_registration_open and not my_entries %}has-joinbar{% endif %}{% endblock %}
 {% block body_attrs %}{% if event.status == 'live' %}data-autorefresh{% endif %}{% endblock %}
 {% block content %}
-<section class="hero">
-  <div class="chips">
-    {% if event.status == 'live' %}<span class="chip live">Live</span>{% else %}<span class="chip">{{ event.get_status_display }}</span>{% endif %}
-    <span class="chip">{{ event.get_kind_display }}</span>
-    <span class="chip">Registration {{ event.get_registration_status_display|lower }}</span>
-    {% if event.visibility == 'private' %}<span class="chip">Private</span>{% endif %}
-  </div>
-  <h1 style="margin-top:8px">{{ event.name }}</h1>
-  <p style="margin:0">{{ event.venue }}{% if event.address %} · {{ event.address }}{% endif %}</p>
-  <p style="margin:0">{{ event.start_date|date:"D, M j, Y" }}{% if event.end_date and event.end_date != event.start_date %} – {{ event.end_date|date:"D, M j" }}{% endif %}</p>
-  <div class="btn-row" style="margin-top:12px">
-    <a class="btn light small" href="{% url 'events:schedule' event.slug %}">Schedule</a>
-    <a class="btn light small" href="{% url 'events:standings' event.slug %}">Standings</a>
-    {% if can_manage %}<a class="btn join small" style="min-height:32px" href="{% url 'events:org_event' event.slug %}">Manage</a>{% endif %}
-    {% if can_score and not can_manage %}<a class="btn join small" style="min-height:32px" href="{% url 'events:org_courts' event.slug %}">Score desk</a>{% endif %}
-  </div>
-</section>
+{% include "events/partials/event_tabs.html" with tab="overview" %}
+{% include "events/partials/partner_invites.html" with only_event=event %}
+
+<div class="columns">
+<div>
+<div class="chips" style="margin:0 0 16px">
+  {% if event.status == 'live' %}<span class="chip live">Live</span>{% else %}<span class="chip">{{ event.get_status_display }}</span>{% endif %}
+  <span class="chip {% if event.is_registration_open %}ok{% endif %}">Registration {{ event.get_registration_status_display|lower }}</span>
+  {% if event.visibility == 'private' %}<span class="chip">Private</span>{% endif %}
+</div>
 
 {% for d in champions %}
-  <div class="champion">🏆 {{ d.name }} champion: {{ d.champion.name }}</div>
+  <div class="champion">{% icon 'trophy' %}<span>{{ d.champion.name }}<br><small>{{ d.name }} champion</small></span></div>
 {% endfor %}
 
 {% if info %}
-  <section>
-    <div class="section-head"><h2>You're registered</h2><a href="{% url 'events:me' event.slug %}">My schedule</a></div>
-    {% if info.match %}
-      <div class="next-match">
-        <div class="label">Your next match</div>
-        <div class="big">{{ info.match.start_time|t12|default:"Time TBD" }} {% if info.match.court %}<span class="court">Court {{ info.match.court }}</span>{% endif %}</div>
-        <div>{% if info.match.meeting %}{{ info.match.meeting.date|date:"D, M j" }} · {{ info.match.meeting.title }}{% endif %}</div>
-        {% if info.partner %}<div>With <strong>{{ info.partner|join:" & " }}</strong></div>{% endif %}
-        <div>vs <strong>{{ info.opponents|join:" & "|default:"TBD" }}</strong></div>
-      </div>
-    {% else %}
-      <div class="card callout">{{ info.message }}</div>
-    {% endif %}
-  </section>
+  {% if info.match %}{% include "events/partials/next_match.html" %}{% else %}<div class="card callout">{{ info.message }}</div>{% endif %}
 {% endif %}
 
 {% if current %}
 <section>
-  <div class="section-head"><h2>Current round · {{ current_time|t12 }}</h2><a href="{% url 'events:schedule' event.slug %}">Full schedule</a></div>
-  <div class="grid two">{% for m in current %}{% match_card m %}{% endfor %}</div>
+  <div class="section-head"><h2>Current round · {{ current_time|t12 }}</h2></div>
+  <div class="grid two">{% for m in current %}{% match_card m show_time=False show_division=event.has_multiple_divisions %}{% endfor %}</div>
 </section>
 {% endif %}
 
-{% if event.description %}<div class="card flat"><p class="mt0">{{ event.description|linebreaksbr }}</p></div>{% endif %}
-
 <section>
-  <h2>Divisions</h2>
-  {% for d in divisions %}
-    <div class="card">
-      <div class="division-line" style="border:0;padding:0">
-        <div>
-          <h3 class="mt0">{{ d.name }}</h3>
-          <div class="chips">
-            <span class="chip">{% if d.is_scramble %}Scramble — rotate partners{% else %}Fixed doubles{% endif %}</span>
-            {% if d.playoff_size %}<span class="chip">Top {{ d.playoff_size }} playoff</span>{% endif %}
-            <span class="spots {% if not d.spots_remaining %}full{% endif %}">{{ d.spots_label }}</span>
-            <span class="muted" style="font-size:.85rem">{{ d.spots_taken }} of {{ d.capacity }} {{ d.unit }}s registered</span>
-          </div>
-        </div>
-        {% if event.is_registration_open and d.spots_remaining %}
-          <a class="btn join" href="{% url 'events:join' event.slug %}?d={{ d.pk }}">Join</a>
-        {% endif %}
-      </div>
-    </div>
-  {% empty %}
-    <p class="muted">Divisions will be announced soon.</p>
-  {% endfor %}
+  <div class="section-head"><h2>Divisions</h2></div>
+  <div class="card">
+  {% for d in divisions %}{% include "events/partials/division_join.html" %}{% empty %}<p class="muted">Divisions will be announced soon.</p>{% endfor %}
+  </div>
 </section>
 
 {% if meetings %}
 <section>
-  <h2>{% if event.is_league %}Weeks{% else %}Sessions{% endif %}</h2>
-  <div class="card flat">
+  <div class="section-head"><h2>{% if event.is_league %}Weeks{% else %}Sessions{% endif %}</h2></div>
+  <div class="card">
     {% for m in meetings %}
       <div class="division-line">
-        <div><strong>{{ m.title }}</strong> <span class="muted">{{ m.date|date:"D, M j" }} · {{ m.start_time|t12 }}–{{ m.end_time|t12 }}</span></div>
-        {% if m.is_published %}<a class="btn small light" href="{% url 'events:schedule_meeting' event.slug m.number %}">View</a>{% else %}<span class="chip warn">Draft — not published</span>{% endif %}
+        <div><strong>{{ m.title }}</strong><span class="meta">{{ m.date|date:"D, M j" }} · {{ m.start_time|t12 }}–{{ m.end_time|t12 }}</span></div>
+        {% if m.is_published %}<a class="btn small light" href="{% url 'events:schedule_meeting' event.slug m.number %}" aria-label="View {{ m.title }} schedule">View</a>{% else %}<span class="chip warn">Draft</span>{% endif %}
       </div>
     {% endfor %}
   </div>
 </section>
 {% endif %}
+</div>
 
-{% if event.is_registration_open %}
-<section>
-  <h2>Invite friends</h2>
-  <div class="card share">
-    <img src="{% url 'events:qr' event.slug %}" alt="QR code that opens the invitation for {{ event.name }}">
-    <div>
-      <p class="mt0">Join code <span class="code">{{ event.join_code }}</span></p>
-      <div class="copyfield"><input id="invite-link" type="text" readonly value="{{ invite_url }}" aria-label="Invitation link"><button class="btn small" type="button" data-copy="invite-link" data-share data-title="Join {{ event.name }}">Share</button></div>
-      <p><a href="sms:?&body={{ 'Join me at '|urlencode }}{{ event.name|urlencode }}%3A%20{{ invite_url|urlencode }}">Send by text message</a></p>
-    </div>
+<aside>
+  <div class="section-head"><h2>About</h2></div>
+  <div class="card">
+    <p><strong>{{ event.venue }}</strong>{% if event.address %}<br><span class="muted">{{ event.address }}</span>{% endif %}</p>
+    <p class="muted">{{ event.start_date|date:"D, M j, Y" }}{% if event.end_date and event.end_date != event.start_date %} to {{ event.end_date|date:"D, M j" }}{% endif %}</p>
+    {% if event.description %}<p>{{ event.description|linebreaksbr }}</p>{% endif %}
   </div>
-</section>
-{% endif %}
+  {% if event.is_registration_open %}{% include "events/partials/share.html" %}{% endif %}
+</aside>
+</div>
 {% endblock %}
 
 {% block joinbar %}
-{% if event.is_registration_open and not my_entries %}
-  <div class="joinbar">
-    <div class="info"><strong>{{ event.name }}</strong><br>{% for d in divisions %}{% if d.spots_remaining %}{{ d.spots_label }} · {{ d.name }}{% if not forloop.last %}<br>{% endif %}{% endif %}{% endfor %}</div>
+{% if open_divisions and event.is_registration_open and not my_entries %}
+  <div class="joinbar"><div class="wrap">
+    <div class="info"><strong>{{ event.name }}</strong>{% for d in open_divisions %}{{ d.spots_label }}{% if not forloop.last %} · {% endif %}{% endfor %}</div>
     <a class="btn join" href="{% url 'events:join' event.slug %}">Join</a>
-  </div>
+  </div></div>
 {% endif %}
 {% endblock %}

@@ -1,50 +1,41 @@
 {% extends "events/base.html" %}
 {% load pb %}
-{% block title %}Home{% endblock %}
+{% block title %}{{ current_sport.name }}{% endblock %}
 {% block body_attrs %}{% if live %}data-autorefresh{% endif %}{% endblock %}
 {% block content %}
-
-<form class="card flat" action="{% url 'events:join_code' %}" method="get" style="display:flex;gap:8px;align-items:center;padding:10px 12px">
-  <label for="code" class="sr-only">Join code</label>
-  <input id="code" name="code" type="text" placeholder="Have a join code? e.g. K7Q2XP" autocapitalize="characters" autocomplete="off" style="min-height:40px">
-  <button class="btn" type="submit">Go</button>
-</form>
-
+<h1 class="sr-only">{{ current_sport.name }}</h1>
+{% include "events/partials/partner_invites.html" %}
 {% if user.is_authenticated and mine %}
 <section aria-labelledby="mine-h">
-  <div class="section-head"><h2 id="mine-h">My events</h2><a href="{% url 'events:my_events' %}">All</a></div>
-  {% for row in mine|slice:":3" %}
-    {% include "events/partials/my_event_card.html" with row=row %}
-  {% endfor %}
+  <div class="section-head"><h2 id="mine-h">My events</h2>{% if mine|length > 1 %}<a href="{% url 'events:my_events' %}">See all {{ mine|length }}</a>{% endif %}</div>
+  {% for row in mine|slice:":1" %}{% include "events/partials/my_event_card.html" %}{% endfor %}
 </section>
 {% endif %}
 
+<div class="columns">
+<div>
 <section aria-labelledby="live-h">
   <div class="section-head"><h2 id="live-h">Live now</h2></div>
   {% for item in live %}
-    <article class="card live">
+    <article class="card">
       <div class="event-row">
         <div>
-          <span class="chip live">Live</span>
-          <h3 style="margin-top:6px"><a href="{{ item.event.get_absolute_url }}">{{ item.event.name }}</a></h3>
-          <div class="event-row meta">{{ item.event.venue }}{% if item.meeting %} · {{ item.meeting.title }}{% endif %}</div>
+          <h3><a href="{{ item.event.get_absolute_url }}">{{ item.event.name }}</a></h3>
+          <div class="meta">{{ item.event.venue }}{% if item.meeting %} · {{ item.meeting.title }}{% endif %}</div>
         </div>
-        <a class="btn ghost small" href="{{ item.event.get_absolute_url }}">Follow</a>
+        <span class="chip live">Live</span>
       </div>
       {% if item.matches %}
-        <p class="kicker" style="margin-top:10px">Current round · {{ item.time|t12 }}</p>
-        <div class="grid two">
-          {% for m in item.matches %}{% match_card m %}{% endfor %}
-        </div>
+        <p class="kicker" style="margin-top:16px">Current round · {{ item.time|t12 }}</p>
+        <div class="grid two">{% for m in item.matches %}{% match_card m show_time=False show_division=item.event.has_multiple_divisions %}{% endfor %}</div>
       {% elif item.meeting %}
-        <p class="muted">All matches in {{ item.meeting.title }} are finished.</p>
+        <p class="muted" style="margin-top:12px">All matches in {{ item.meeting.title }} are finished.</p>
       {% endif %}
       {% for d, rows in item.leaders %}
-        <p class="kicker" style="margin-top:12px">{{ d.name }} — leaders</p>
-        <ol style="margin:4px 0 0;padding-left:20px">
-          {% for r in rows %}<li>{{ r.entry.name }} <span class="muted">{{ r.wins }}–{{ r.losses }}, {{ r.diff|signed }}</span></li>{% endfor %}
-        </ol>
+        <p class="kicker" style="margin-top:16px">Standings · {{ d.name }}</p>
+        <ol class="leaders">{% for r in rows %}<li><span>{{ r.entry.name }}</span><span>{{ r.wins }}–{{ r.losses }}</span></li>{% endfor %}</ol>
       {% endfor %}
+      <a class="btn light block" style="margin-top:16px" href="{{ item.event.get_absolute_url }}">Follow event</a>
     </article>
   {% empty %}
     <div class="card flat empty-state">No public events are in play right now.</div>
@@ -61,27 +52,11 @@
           <div class="event-row">
             <div>
               <h3><a href="{{ item.event.get_absolute_url }}">{{ item.event.name }}</a></h3>
-              <div class="meta">
-                {{ item.event.venue }}{% if item.first_meeting %} · {{ item.first_meeting.start_time|t12 }}–{{ item.first_meeting.end_time|t12 }}{% endif %}
-                · {{ item.event.get_kind_display }}
-              </div>
+              <div class="meta">{{ item.event.venue }}{% if item.first_meeting %} · {{ item.first_meeting.start_time|t12 }}–{{ item.first_meeting.end_time|t12 }}{% endif %}</div>
             </div>
             {% if item.event.status == 'live' %}<span class="chip live">Live</span>{% endif %}
           </div>
-          {% for d in item.divisions %}
-            <div class="division-line">
-              <div>
-                <strong>{{ d.name }}</strong>
-                <div class="chips"><span class="chip">{% if d.is_scramble %}Scramble{% else %}Fixed doubles{% endif %}</span>
-                  <span class="spots {% if not d.spots_remaining %}full{% endif %}">{{ d.spots_label }}</span></div>
-              </div>
-              {% if d.spots_remaining %}
-                <a class="btn join" href="{% url 'events:join' item.event.slug %}?d={{ d.pk }}">Join</a>
-              {% else %}
-                <span class="chip bad">Full</span>
-              {% endif %}
-            </div>
-          {% endfor %}
+          {% for d in item.divisions %}{% include "events/partials/division_join.html" with event=item.event %}{% endfor %}
         </article>
       {% endfor %}
     </div>
@@ -89,12 +64,25 @@
     <div class="card flat empty-state">No events are open for registration right now.</div>
   {% endfor %}
 </section>
+</div>
 
-{% if not user.is_authenticated %}
+<aside>
+  <div class="section-head"><h2>Have a join code?</h2></div>
+  <form class="card" action="{% url 'events:join_code' %}" method="get">
+    <label for="code">Join code</label>
+    <div class="copyfield">
+      <input id="code" name="code" type="text" autocapitalize="characters" autocomplete="off" maxlength="8" required>
+      <button class="btn" type="submit">Open</button>
+    </div>
+    <p class="helptext">Six letters and numbers from your organizer.</p>
+  </form>
+  {% if not user.is_authenticated %}
   <div class="card callout">
-    <h3>Playing this season?</h3>
-    <p>Create a free player account once. After that, joining an event is Join → Confirm.</p>
-    <a class="btn" href="{% url 'users:register' %}">Sign up</a> <a class="btn ghost" href="{% url 'users:login' %}">Log in</a>
+    <h3>New to {{ app_name }}?</h3>
+    <p>Create a player account once. After that, joining an event takes two taps.</p>
+    <div class="btn-row"><a class="btn" href="{% url 'users:register' %}">Sign up</a><a class="btn ghost" href="{% url 'users:login' %}">Log in</a></div>
   </div>
-{% endif %}
+  {% endif %}
+</aside>
+</div>
 {% endblock %}

@@ -1,29 +1,26 @@
 {% extends "events/base.html" %}
+{% load pb %}
 {% block title %}Roster · {{ event.name }}{% endblock %}
 {% block content %}
 {% include "events/organize/_nav.html" %}
 <h1>Roster</h1>
 {% for row in divisions %}
   <h2>{{ row.d.name }} <small class="muted">{{ row.d.spots_taken }}/{{ row.d.capacity }} {{ row.d.unit }}s</small></h2>
-  <div class="table-wrap card" style="padding:0">
-    <table class="data">
-      <thead><tr><th>Spot</th><th>{% if row.d.is_scramble %}Player{% else %}Team{% endif %}</th><th>Status</th><th></th></tr></thead>
-      <tbody>
-      {% for e in row.entries %}
-        <tr class="{% if not e.is_active %}withdrawn{% endif %}">
-          <td>{{ e.spot }}</td>
-          <td>{{ e.name }}{% if not row.d.is_scramble and e.team_name %} <small class="muted">({{ e.player1.player.display_name|default:e.player1.email }} &amp; {{ e.partner_display|default:"TBD" }})</small>{% endif %}
-            {% if e.replaces %}<small class="muted"> · substitute for {{ e.replaces.name }}</small>{% endif %}</td>
-          <td>{% if e.is_active %}<span class="chip ok">Active</span>{% else %}<span class="chip">Withdrawn {{ e.withdrawn_at|date:"M j" }}</span>{% endif %}</td>
-          <td class="right">{% if e.is_active %}
-            <a class="btn small light" href="{% url 'events:org_substitute' event.slug e.pk %}">Substitute</a>
-            <a class="btn small light" href="{% url 'events:org_withdraw' event.slug e.pk %}">Withdraw</a>{% endif %}</td>
-        </tr>
-      {% empty %}
-        <tr><td colspan="4" class="muted">No entries yet.</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
+  <div class="card">
+    {% for e in row.entries %}
+      <div class="division-line roster-line">
+        <div>
+          <strong>{{ e.name }}</strong>
+          <span class="meta">Spot {{ e.spot }}{% if e.is_active and e.partner_status == 'pending' %} · Waiting for {{ e.partner_display }} to accept{% elif e.is_active and e.partner_status == 'needed' %} · Partner needed{% endif %}{% if not row.d.is_scramble and e.team_name %} · {{ e.player1|display }} &amp; {{ e.partner_public }}{% endif %}{% if e.replaces %} · substitute for {{ e.replaces.name }}{% endif %}{% if not e.is_active %} · withdrawn {{ e.withdrawn_at|date:"M j" }}{% endif %}</span>
+        </div>
+        {% if e.is_active %}<div class="btn-row">
+          <a class="btn small light" href="{% url 'events:org_substitute' event.slug e.pk %}" aria-label="Substitute in {{ e.name }}">Substitute</a>
+          <a class="btn small light" href="{% url 'events:org_withdraw' event.slug e.pk %}" aria-label="Withdraw {{ e.name }}">Withdraw</a>
+        </div>{% endif %}
+      </div>
+    {% empty %}
+      <p class="muted">No entries yet.</p>
+    {% endfor %}
   </div>
   <details class="card flat">
     <summary>Add a {{ row.d.unit }} to {{ row.d.name }}</summary>
@@ -31,8 +28,8 @@
       {% csrf_token %}
       <input type="hidden" name="division" value="{{ row.d.pk }}">
       <div class="form-grid three">
-        <p>{{ form.player_email.label_tag }}{{ form.player_email }}</p>
-        {% if not row.d.is_scramble %}<p>{{ form.partner.label_tag }}{{ form.partner }}</p><p>{{ form.team_name.label_tag }}{{ form.team_name }}</p>{% endif %}
+        <p><label for="{{ form.player_email.id_for_label }}">{{ form.player_email.label }}</label>{{ form.player_email }}</p>
+        {% if not row.d.is_scramble %}<p><label for="{{ form.partner.id_for_label }}">{{ form.partner.label }}</label>{{ form.partner }}</p><p><label for="{{ form.team_name.id_for_label }}">{{ form.team_name.label }}</label>{{ form.team_name }}</p>{% endif %}
       </div>
       <button class="btn small" type="submit">Add</button>
     </form>

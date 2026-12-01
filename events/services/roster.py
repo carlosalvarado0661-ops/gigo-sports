@@ -8,9 +8,10 @@ from django.db.models import Q
 from django.utils import timezone
 
 from ..models import Entry, Match, ScoreAudit
+from ..permissions import match_is_public
 from . import scoring
 from .lineups import snapshot_lineup
-from .registration import find_entry_for, resolve_partner
+from .registration import RegistrationError, find_entry_for, release_invites, resolve_partner
 
 
 class RosterError(Exception):
@@ -38,37 +39,56 @@ def side_of(match, entry):
     return 'A' if entry.pk in match.side_entry_ids('A') else 'B'
 
 
+def _outcome(match, entry):
+    """What a withdrawal does to one unplayed match: forfeit, remove or wait."""
+    opponents = match.side_entries('B' if side_of(match, entry) == 'A' else 'A')
+    if not match_is_public(match):
+        return 'remove'      # never announced: drop it from the draft, nobody wins
+    if not opponents:
+        return 'wait'        # playoff opponent not known yet: they win by default once they are
+    if not any(e.is_active for e in opponents):
+        return 'remove'      # both sides have withdrawn
+    return 'forfeit'
+
+
 def withdraw_preview(entry):
-    return {'completed': completed_matches(entry), 'future': future_matches(entry)}
+    groups = {'forfeit': [], 'remove': [], 'wait': []}
+    for m in future_matches(entry):
+        groups[_outcome(m, entry)].append(m)
+    return {'completed': completed_matches(entry), **groups}
 
 
 @transaction.atomic
-def withdraw(entry, user, resolutions: dict):
-    """resolutions: match_id -> 'forfeit' | 'cancel' | 'keep'."""
+def withdraw(entry, user):
+    """Withdraw an entry: it loses its remaining matches and opponents win by default.
+
+    Played results are untouched. Returns how many matches had each outcome.
+    """
+    entry = Entry.objects.select_for_update().get(pk=entry.pk)
     if not entry.is_active:
         raise RosterError('This entry has already withdrawn.')
     entry.status = Entry.WITHDRAWN
     entry.withdrawn_at = timezone.now()
     entry.save(update_fields=['status', 'withdrawn_at'])
-    applied = {'forfeit': 0, 'cancel': 0, 'keep': 0}
+    applied = {'forfeit': 0, 'remove': 0, 'wait': 0}
+    note = f'{entry.name} withdrew'
     for m in future_matches(entry):
-        choice = resolutions.get(m.pk, 'keep')
-        if choice == 'forfeit':
-            winner = 'B' if side_of(m, entry) == 'A' else 'A'
-            scoring.record_forfeit(m, user, winner, note=f'{entry.name} withdrew')
-        elif choice == 'cancel':
+        outcome = _outcome(m, entry)
+        if outcome == 'forfeit':
+            scoring.record_forfeit(m, user, 'B' if side_of(m, entry) == 'A' else 'A', note=note)
+        elif outcome == 'remove':
             m.status = Match.CANCELLED
             m.save(update_fields=['status'])
-            ScoreAudit.objects.create(match=m, user=user, action='cancelled',
-                                      note=f'{entry.name} withdrew')
-        else:
-            choice = 'keep'
-        applied[choice] += 1
+            ScoreAudit.objects.create(match=m, user=user, action='cancelled', note=note)
+        applied[outcome] += 1
     return applied
 
 
 def _resolve_sub(text, division, allow_name):
-    user, name = resolve_partner(text)
+    try:
+        user, name = resolve_partner(text)
+    except RegistrationError as exc:
+        raise RosterError(str(exc))
     if not user and not name:
         raise RosterError('Enter the substitute’s email or name.')
     if not user and not allow_name:
@@ -101,6 +121,9 @@ def substitute(entry, slot, text, user):
     preview = substitute_preview(entry, slot, text)
     division = entry.division
     future = preview['future']
+    if preview['user']:
+        release_invites(preview['user'], division)
+        entry.refresh_from_db()
     if division.is_scramble:
         # A new individual entry takes over the spot and the remaining matches;
         # the original player keeps their completed results and standings row.
@@ -122,6 +145,7 @@ def substitute(entry, slot, text, user):
     else:
         entry.player2 = preview['user']
         entry.player2_name = '' if preview['user'] else preview['name']
+        entry.partner_status = Entry.CONFIRMED
     entry.save()
     for m in future_matches(entry):   # re-read so lineups use the updated entry
         snapshot_lineup(m)

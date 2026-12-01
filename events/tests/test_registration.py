@@ -6,7 +6,7 @@ from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 
 from events.models import Division, Entry, Event
-from events.services import registration
+from events.services import partners, registration
 from .factories import add_players, make_division, make_event, make_user
 
 
@@ -67,7 +67,8 @@ class JoinFlowTests(TestCase):
         self.assertEqual(e.player2, partner)
         self.assertEqual(fixed.spots_label, '2 team spots')
         self.assertEqual(self.beginner.spots_label, '4 player spots')
-        # The partner cannot register again with someone else.
+        # Once they accept, the partner cannot be registered again with someone else.
+        partners.respond(partner, e.pk, True)
         with self.assertRaises(registration.RegistrationError):
             registration.register(make_user('lee'), fixed, partner='kim@test.example')
 
@@ -95,7 +96,7 @@ class JoinFlowTests(TestCase):
         resp = self.client.get(self.event.get_absolute_url())
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'Registration closed')
-        home = self.client.get('/')
+        home = self.client.get('/sports/pickleball/')
         self.assertContains(home, 'Open Night')   # in Live now
 
 
@@ -109,7 +110,7 @@ class PrivateEventTests(TestCase):
         for url in (self.event.get_absolute_url(), reverse('events:schedule', args=[self.event.slug]),
                     reverse('events:standings', args=[self.event.slug])):
             self.assertEqual(self.client.get(url).status_code, 404)
-        self.assertNotContains(self.client.get('/'), 'Secret Club')
+        self.assertNotContains(self.client.get('/sports/pickleball/'), 'Secret Club')
         self.assertNotContains(self.client.get('/events/'), 'Secret Club')
         stranger = make_user('stranger')
         self.client.force_login(stranger)
@@ -119,8 +120,10 @@ class PrivateEventTests(TestCase):
     def test_invite_code_grants_access(self):
         self.client.get(reverse('events:invite', args=[self.event.join_code.lower()]))
         self.assertEqual(self.client.get(self.event.get_absolute_url()).status_code, 200)
-        self.assertEqual(self.client.get(reverse('events:qr', args=[self.event.slug]))['Content-Type'],
-                         'image/svg+xml')
+        qr = self.client.get(reverse('events:qr', args=[self.event.slug]))
+        self.assertEqual(qr['Content-Type'], 'image/svg+xml')
+        # Without the namespace a browser shows a broken image.
+        self.assertIn(b'xmlns="http://www.w3.org/2000/svg"', qr.content)
 
 
 class ConcurrentLastSpotTests(TransactionTestCase):

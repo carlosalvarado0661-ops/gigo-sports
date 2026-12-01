@@ -5,33 +5,25 @@
 {% include "events/organize/_nav.html" %}
 <h1>{{ event.name }}</h1>
 
-<div class="grid three">
-  <div class="card">
-    <p class="kicker">Event status</p>
-    <div class="chips">{% if event.status == 'live' %}<span class="chip live">Live</span>{% else %}<span class="chip">{{ event.get_status_display }}</span>{% endif %}</div>
-    <form method="post" action="{% url 'events:org_event_quick' event.slug %}" class="btn-row" style="margin-top:8px">
-      {% csrf_token %}<input type="hidden" name="what" value="status">
-      {% if event.status != 'live' %}<button class="btn small" name="value" value="live">Go live</button>{% endif %}
-      {% if event.status == 'draft' %}<button class="btn small light" name="value" value="upcoming">Announce (upcoming)</button>{% endif %}
-      {% if event.status == 'live' %}<button class="btn small light" name="value" value="completed">Mark completed</button>{% endif %}
-    </form>
-  </div>
-  <div class="card">
-    <p class="kicker">Registration</p>
-    <div class="chips"><span class="chip {% if event.registration_status == 'open' %}ok{% endif %}">{{ event.get_registration_status_display }}</span></div>
-    <form method="post" action="{% url 'events:org_event_quick' event.slug %}" style="margin-top:8px">
-      {% csrf_token %}<input type="hidden" name="what" value="registration">
-      <button class="btn small light">{% if event.registration_status == 'open' %}Close registration{% else %}Open registration{% endif %}</button>
-    </form>
-  </div>
-  <div class="card">
-    <p class="kicker">Player scoring</p>
-    <div class="chips"><span class="chip {% if event.player_scoring %}ok{% endif %}">{% if event.player_scoring %}Players can enter their own scores{% else %}Staff only{% endif %}</span></div>
-    <form method="post" action="{% url 'events:org_event_quick' event.slug %}" style="margin-top:8px">
-      {% csrf_token %}<input type="hidden" name="what" value="player_scoring">
-      <button class="btn small light">{% if event.player_scoring %}Disable{% else %}Enable{% endif %} player scoring</button>
-    </form>
-  </div>
+<div class="card">
+  <form class="division-line" method="post" action="{% url 'events:org_event_quick' event.slug %}">
+    {% csrf_token %}<input type="hidden" name="what" value="status">
+    <div><strong>Event status</strong><span class="meta">{{ event.get_status_display }}</span></div>
+    <div class="btn-row">
+      {% if event.status == 'draft' %}<button class="btn small light" name="value" value="upcoming">Announce</button>{% endif %}
+      {% if event.status != 'live' %}<button class="btn small" name="value" value="live">Go live</button>{% else %}<button class="btn small light" name="value" value="completed">Mark completed</button>{% endif %}
+    </div>
+  </form>
+  <form class="division-line" method="post" action="{% url 'events:org_event_quick' event.slug %}">
+    {% csrf_token %}<input type="hidden" name="what" value="registration">
+    <div><strong>Registration</strong><span class="meta">{{ event.get_registration_status_display }}</span></div>
+    <button class="btn small light">{% if event.registration_status == 'open' %}Close{% else %}Open{% endif %} registration</button>
+  </form>
+  <form class="division-line" method="post" action="{% url 'events:org_event_quick' event.slug %}">
+    {% csrf_token %}<input type="hidden" name="what" value="player_scoring">
+    <div><strong>Player scoring</strong><span class="meta">{% if event.player_scoring %}Players can enter their own scores{% else %}Staff only{% endif %}</span></div>
+    <button class="btn small light">{% if event.player_scoring %}Turn off{% else %}Turn on{% endif %}</button>
+  </form>
 </div>
 
 {% if disputes %}
@@ -44,13 +36,13 @@
 <div class="section-head"><h2>{% if event.is_league %}Weeks{% else %}Sessions{% endif %}</h2>
   <div class="btn-row">
     {% if meetings %}<form method="post" action="{% url 'events:org_meeting_new' event.slug %}" class="inline">{% csrf_token %}<button class="btn small light" name="copy" value="1">Copy last {% if event.is_league %}week{% else %}session{% endif %}</button></form>{% endif %}
-    <a class="btn small" href="{% url 'events:org_meeting_new' event.slug %}">+ New</a>
+    <a class="btn small" href="{% url 'events:org_meeting_new' event.slug %}">New</a>
   </div>
 </div>
 {% for row in meetings %}
-  <a class="card" style="display:block;text-decoration:none;color:inherit" href="{% url 'events:org_meeting' event.slug row.m.number %}">
+  <a class="card" href="{% url 'events:org_meeting' event.slug row.m.number %}">
     <div class="event-row">
-      <div><strong>{{ row.m.title }}</strong> <span class="muted">{{ row.m.date|date:"D, M j" }} · {{ row.m.start_time|t12 }}–{{ row.m.end_time|t12 }} · {{ row.m.courts }} courts</span></div>
+      <div><h3>{{ row.m.title }}</h3><span class="meta">{{ row.m.date|date:"D, M j" }} · {{ row.m.start_time|t12 }}–{{ row.m.end_time|t12 }} · {{ row.m.courts }} courts</span></div>
       <div class="chips">
         {% if row.m.status == 'draft' %}<span class="chip warn">Draft</span>{% elif row.m.status == 'published' %}<span class="chip ok">Published</span>{% else %}<span class="chip">Completed</span>{% endif %}
         <span class="chip">{{ row.done }}/{{ row.total }} played</span>
@@ -62,7 +54,7 @@
   <div class="card flat empty-state">No {% if event.is_league %}weeks{% else %}sessions{% endif %} yet. <a href="{% url 'events:org_meeting_new' event.slug %}">Create the first one</a>.</div>
 {% endfor %}
 
-<div class="section-head"><h2>Divisions</h2><a class="btn small" href="{% url 'events:org_division_new' event.slug %}">+ Division</a></div>
+<div class="section-head"><h2>Divisions</h2><a class="btn small" href="{% url 'events:org_division_new' event.slug %}">Add division</a></div>
 {% for row in divisions %}
   <div class="card">
     <div class="event-row">

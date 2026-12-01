@@ -2,16 +2,14 @@
 {% block title %}Log in{% endblock %}
 {% block content %}
 <div class="card auth-card">
-  <h1>Log in</h1>
-  <p class="muted">Use the email and password from your player account.</p>
+  <header class="page-head"><h1>Log in</h1><p>Welcome back to {{ app_name }}.</p></header>
   <form action="{% url 'users:login' %}" method="post" class="form">
     {% csrf_token %}
-    {{ form.non_field_errors }}
-    {{ form.as_p }}
+    {% include "events/partials/form_fields.html" %}
     {# Return to where the player came from (e.g. a registration), otherwise the app home. #}
     <input type="hidden" name="next" value="{{ next|default:'' }}">
-    <button type="submit" class="btn block join">Log in</button>
+    <button type="submit" class="btn block">Log in</button>
   </form>
-  <p style="margin-top:14px">New here? <a href="{% url 'users:register' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Create a player account</a></p>
+  <p style="margin-top:20px;text-align:center">New here? <a href="{% url 'users:register' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Create an account</a></p>
 </div>
 {% endblock %}

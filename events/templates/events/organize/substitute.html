@@ -7,8 +7,8 @@
 <form method="post" class="form card">
   {% csrf_token %}
   {% if entry.division.is_scramble %}<input type="hidden" name="slot" value="player1">
-  {% else %}<p>{{ form.slot.label_tag }}{{ form.slot }}{{ form.slot.errors }}</p>{% endif %}
-  <p>{{ form.substitute.label_tag }}{{ form.substitute }}{{ form.substitute.errors }}</p>
+  {% else %}<div class="field choices"><label>{{ form.slot.label }}</label>{{ form.slot }}{{ form.slot.errors }}</div>{% endif %}
+  <p><label for="{{ form.substitute.id_for_label }}">{{ form.substitute.label }}</label>{{ form.substitute }}{{ form.substitute.errors }}</p>
   {% if preview %}
     <input type="hidden" name="confirm" value="1">
     <div class="card callout flat">

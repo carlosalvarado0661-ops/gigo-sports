@@ -1,0 +1,7 @@
+<div class="division-line">
+  <div>
+    <strong>{{ d.name }}</strong>
+    <span class="meta">{% if d.is_scramble %}Scramble{% else %}Fixed doubles{% endif %} · <span class="spots {% if not d.spots_remaining %}full{% endif %}">{{ d.spots_label }}</span></span>
+  </div>
+  {% if event.is_registration_open and d.spots_remaining %}<a class="btn join" href="{% url 'events:join' event.slug %}?d={{ d.pk }}" aria-label="Join {{ d.name }}, {{ event.name }}">Join</a>{% endif %}
+</div>

@@ -3,9 +3,9 @@
 {% block title %}{{ meeting.title }} planner · {{ event.name }}{% endblock %}
 {% block content %}
 {% include "events/organize/_nav.html" %}
-<nav class="steps" aria-label="Meetings">
+<nav class="steps sub" aria-label="Meetings">
   {% for m in meetings %}<a href="{% url 'events:org_meeting' event.slug m.number %}" class="{% if m == meeting %}on{% endif %}">{{ m.title }}</a>{% endfor %}
-  <a href="{% url 'events:org_meeting_new' event.slug %}">+</a>
+  <a href="{% url 'events:org_meeting_new' event.slug %}">Add</a>
 </nav>
 <div class="section-head" style="margin-top:4px">
   <h1 class="mt0">{{ meeting.title }} planner</h1>
@@ -23,7 +23,7 @@
       <span class="chip scope">Applies to {{ meeting.title }} only</span>
       {{ mform.non_field_errors }}
       <div class="form-grid three" style="margin-top:10px">
-        {% for f in mform %}<p>{{ f.label_tag }}{{ f }}{% if f.help_text %}<span class="helptext">{{ f.help_text }}</span>{% endif %}{{ f.errors }}</p>{% endfor %}
+        {% for f in mform %}<p><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<span class="helptext">{{ f.help_text }}</span>{% endif %}{{ f.errors }}</p>{% endfor %}
       </div>
     </fieldset>
 
@@ -33,16 +33,16 @@
         <span class="chip scope">Targets and rules apply to {{ meeting.title }} only</span>
         {{ row.form.non_field_errors }}
         <div class="form-grid two" style="margin-top:10px">
-          <p style="grid-column:1/-1">{{ row.form.rule.label_tag }}{{ row.form.rule }}{{ row.form.rule.errors }}</p>
-          <p>{{ row.form.matches_per_entry.label_tag }}{{ row.form.matches_per_entry }}<span class="helptext">e.g. “everyone plays twice”</span>{{ row.form.matches_per_entry.errors }}</p>
-          <p>{{ row.form.total_matches.label_tag }}{{ row.form.total_matches }}<span class="helptext">Optional — enter either or both</span>{{ row.form.total_matches.errors }}</p>
-          <p id="choice-row-{{ row.plan.pk }}" class="{% if not row.analysis.target.choices and not row.plan.target_choice %}hide{% endif %}" style="grid-column:1/-1">{{ row.form.target_choice.label_tag }}{{ row.form.target_choice }}</p>
-          <p style="grid-column:1/-1">{{ row.form.rematch_policy.label_tag }}{{ row.form.rematch_policy }}
+          <p class="span-all"><label for="{{ row.form.rule.id_for_label }}">{{ row.form.rule.label }}</label>{{ row.form.rule }}{{ row.form.rule.errors }}</p>
+          <p><label for="{{ row.form.matches_per_entry.id_for_label }}">{{ row.form.matches_per_entry.label }}</label>{{ row.form.matches_per_entry }}<span class="helptext">e.g. “everyone plays twice”</span>{{ row.form.matches_per_entry.errors }}</p>
+          <p><label for="{{ row.form.total_matches.id_for_label }}">{{ row.form.total_matches.label }}</label>{{ row.form.total_matches }}<span class="helptext">Optional — enter either or both</span>{{ row.form.total_matches.errors }}</p>
+          <p id="choice-row-{{ row.plan.pk }}" class="span-all {% if not row.analysis.target.choices and not row.plan.target_choice %}hide{% endif %}"><label for="{{ row.form.target_choice.id_for_label }}">{{ row.form.target_choice.label }}</label>{{ row.form.target_choice }}</p>
+          <p class="span-all"><label for="{{ row.form.rematch_policy.id_for_label }}">{{ row.form.rematch_policy.label }}</label>{{ row.form.rematch_policy }}
             <span class="helptext">“Two matches per {{ row.plan.division.unit }}” sets how many; “Every opponent twice” sets who. Avoiding rematches across the league looks at earlier weeks.</span></p>
         </div>
         <details>
           <summary>Roster for this meeting ({{ row.form.absent.field.queryset.count }} active)</summary>
-          <div class="form" style="margin-top:8px">{{ row.form.absent }}</div>
+          <p class="helptext">Tick anyone not attending.</p><div class="choices">{{ row.form.absent }}</div>
         </details>
         {% if not row.plan.division.is_scramble %}
         <details {% if row.requested %}open{% endif %}>
@@ -52,15 +52,15 @@
               <button class="btn small light" type="submit" form="rm-rp{{ rp.pk }}">Remove</button></div>
           {% endfor %}
           <div class="form-grid three" style="margin-top:8px;align-items:end">
-            <p>{{ row.pair_form.entry_a.label_tag }}{{ row.pair_form.entry_a }}</p>
-            <p>{{ row.pair_form.entry_b.label_tag }}{{ row.pair_form.entry_b }}</p>
+            <p><label for="{{ row.pair_form.entry_a.id_for_label }}">{{ row.pair_form.entry_a.label }}</label>{{ row.pair_form.entry_a }}</p>
+            <p><label for="{{ row.pair_form.entry_b.id_for_label }}">{{ row.pair_form.entry_b.label }}</label>{{ row.pair_form.entry_b }}</p>
             <p><button class="btn small light" type="submit" formaction="{% url 'events:org_pairing_add' event.slug meeting.number row.plan.pk %}">Add pairing</button></p>
           </div>
         </details>
         {% endif %}
         <div class="analysis card flat callout" id="analysis-{{ row.plan.pk }}" aria-live="polite" style="margin-top:10px">
           {% with t=row.analysis.target %}
-            <div class="status {{ t.status }}">{% if t.status == 'ok' %}✓ Ready{% elif t.status == 'needs_choice' %}⚠ Needs your decision{% elif t.status == 'conflict' %}✕ Targets conflict{% else %}✕ Not schedulable yet{% endif %}</div>
+            <div class="status {{ t.status }}">{% if t.status == 'ok' %}Ready{% elif t.status == 'needs_choice' %}Needs your decision{% elif t.status == 'conflict' %}Targets conflict{% else %}Not schedulable yet{% endif %}</div>
             <div class="equation">{{ t.summary }}</div>
             {% if t.distribution_text %}<p>{{ t.distribution_text }}.</p>{% endif %}
             {% for m in t.messages %}<p class="warn">{{ m }}</p>{% endfor %}
@@ -80,7 +80,7 @@
       <h3 class="mt0">Courts &amp; time</h3>
       <div id="capacity-box" aria-live="polite">
         {% with c=analysis.capacity %}
-          <div class="status {% if c.fits %}ok{% else %}bad{% endif %}">{% if c.fits %}Fits{% else %}Does not fit{% endif %}</div>
+          <div class="status {% if not c.fits %}bad{% elif analysis.ready %}ok{% else %}needs_choice{% endif %}">{% if not c.fits %}Does not fit{% elif analysis.ready %}Fits{% else %}Resolve the targets first{% endif %}</div>
           <div class="equation">{{ analysis.total }} match{{ analysis.total|pluralize:"es" }} requested · {{ c.courts }} court{{ c.courts|pluralize }} × {{ c.slots }} slot{{ c.slots|pluralize }} = {{ c.capacity }} match capacity</div>
           {% for m in c.issues %}<p class="bad">{{ m }}</p>{% endfor %}
           {% for s in c.suggestions %}<div class="suggestion">{{ s.text }}</div>{% endfor %}
@@ -101,7 +101,7 @@
 <section id="draft">
   <div class="section-head"><h2>Draft schedule</h2>
     <div class="btn-row">
-      {% for row in plan_rows %}<a class="btn small light" href="{% url 'events:org_match_add' event.slug meeting.number %}?division={{ row.plan.division.pk }}">+ {{ row.plan.division.name }} match</a>{% endfor %}
+      {% for row in plan_rows %}<a class="btn small light" href="{% url 'events:org_match_add' event.slug meeting.number %}?division={{ row.plan.division.pk }}">Add {{ row.plan.division.name }} match</a>{% endfor %}
     </div>
   </div>
 
@@ -131,7 +131,7 @@
   {% if conflicts %}
     <div class="card {% if hard_conflicts %}bad{% else %}warn{% endif %}">
       <h3 class="mt0">Schedule check</h3>
-      {% for c in conflicts %}<p>{% if c.hard %}✕{% else %}⚠{% endif %} {{ c.time }} {{ c.detail }}: {{ c.matches|join:" / " }}</p>{% endfor %}
+      {% for c in conflicts %}<p><strong>{% if c.hard %}Must fix{% else %}Warning{% endif %}:</strong> {{ c.time }} {{ c.detail }}: {{ c.matches|join:" / " }}</p>{% endfor %}
     </div>
   {% endif %}
 
@@ -145,17 +145,17 @@
   {% endif %}
 
   {% if match_count %}
-  <div class="court-grid card" style="padding:6px">
+  <div class="court-grid">
     <table>
       <thead><tr><th>Time</th>{% for c in grid.courts %}<th>Court {{ c }}</th>{% endfor %}<th>Bye</th></tr></thead>
       <tbody>
       {% for row in grid.rows %}
-        <tr class="{% if not row.in_window %}outside{% endif %}">
+        <tr class="{% if not row.in_window %}outside{% endif %}{% if not row.matches %} no-matches{% endif %}">
           <td class="time">{{ row.time|t12 }}{% if not row.in_window %}<br><small>outside window</small>{% endif %}</td>
           {% for m in row.by_court %}
-            <td>{% if m %}{% match_card m show_meta=False %}{% if not m.is_done %}<a class="btn small light" style="margin-top:4px" href="{% url 'events:org_match_edit' event.slug m.pk %}">Edit</a>{% endif %}{% else %}<div class="empty">open</div>{% endif %}</td>
+            <td data-label="Court {{ forloop.counter }}" {% if not m %}class="is-empty"{% endif %}>{% if m %}{% match_card m show_meta=False %}{% if not m.is_done %}<a class="btn small light" style="margin-top:4px" href="{% url 'events:org_match_edit' event.slug m.pk %}">Edit</a>{% endif %}{% else %}<div class="empty">open</div>{% endif %}</td>
           {% endfor %}
-          <td class="sitting">{% for e in row.sitting_out %}{{ e.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+          <td class="sitting {% if not row.sitting_out %}is-empty{% endif %}" data-label="Bye">{% for e in row.sitting_out %}{{ e.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
         </tr>
       {% endfor %}
       </tbody>

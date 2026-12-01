@@ -1,0 +1,10 @@
+<div class="section-head"><h2>Invite players</h2></div>
+<div class="card share">
+  <img src="{% url 'events:qr' event.slug %}" alt="QR code that opens the invitation for {{ event.name }}" width="144" height="144">
+  <div>
+    <span class="kicker" style="margin:0">Join code</span>
+    <p><span class="code">{{ event.join_code }}</span></p>
+    <div class="copyfield"><input id="invite-link" type="text" readonly value="{{ invite_url }}" aria-label="Invitation link"><button class="btn" type="button" data-copy="invite-link" data-share data-title="Join {{ event.name }}">Share</button></div>
+    <a class="text-link" href="sms:?&body={{ 'Join me at '|urlencode }}{{ event.name|urlencode }}%3A%20{{ invite_url|urlencode }}">Send by text message</a>
+  </div>
+</div>

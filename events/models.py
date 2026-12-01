@@ -5,6 +5,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 from django.urls import reverse
+from django.utils.functional import cached_property
 from django.utils.text import slugify
 
 from users.models import display_name_for
@@ -16,6 +17,31 @@ CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'  # no 0/O/1/I confusion
 
 def new_join_code(length=6):
     return ''.join(secrets.choice(CODE_ALPHABET) for _ in range(length))
+
+
+class Sport(models.Model):
+    """A sport on the opening picker. Add more in Django Admin.
+
+    Scheduling and scoring are built for doubles games decided by one score,
+    so a sport with sets or larger teams needs that logic first.
+    """
+    name = models.CharField(max_length=40, unique=True)
+    slug = models.SlugField(max_length=40, unique=True)
+    tagline = models.CharField(max_length=80, blank=True)
+    icon = models.CharField(max_length=20, choices=[('paddle', 'Paddle'), ('ball', 'Ball')], default='ball')
+    order = models.PositiveSmallIntegerField(default=0)
+    is_active = models.BooleanField(default=True, help_text='Shown on the sport picker.')
+
+    class Meta:
+        ordering = ['order', 'name']
+
+    def __str__(self):
+        return self.name
+
+    @classmethod
+    def default(cls):
+        return cls.objects.filter(is_active=True).first() or cls.objects.get_or_create(
+            slug='pickleball', defaults={'name': 'Pickleball', 'icon': 'paddle'})[0]
 
 
 class Event(models.Model):
@@ -31,6 +57,7 @@ class Event(models.Model):
     REG_CHOICES = [(REG_OPEN, 'Open'), (REG_CLOSED, 'Closed')]
     BASIS_CHOICES = [('wins', 'Wins / losses'), ('points', 'Total points scored')]
 
+    sport = models.ForeignKey(Sport, on_delete=models.PROTECT, related_name='events')
     name = models.CharField(max_length=120)
     slug = models.SlugField(max_length=140, unique=True)
     kind = models.CharField(max_length=20, choices=KIND_CHOICES, default=KIND_LEAGUE)
@@ -58,6 +85,8 @@ class Event(models.Model):
         return self.name
 
     def save(self, *args, **kwargs):
+        if self.sport_id is None:
+            self.sport = Sport.default()
         if not self.slug:
             base = slugify(self.name)[:120] or 'event'
             slug, n = base, 2
@@ -73,6 +102,10 @@ class Event(models.Model):
     def is_registration_open(self):
         return self.registration_status == self.REG_OPEN and self.status in (self.STATUS_UPCOMING,
                                                                              self.STATUS_LIVE)
+
+    @cached_property
+    def has_multiple_divisions(self):
+        return self.divisions.count() > 1
 
     @property
     def is_league(self):
@@ -164,12 +197,16 @@ class Entry(models.Model):
     """One capacity unit: a fixed team, or a single scramble player."""
     ACTIVE, WITHDRAWN = 'active', 'withdrawn'
     STATUS_CHOICES = [(ACTIVE, 'Active'), (WITHDRAWN, 'Withdrawn')]
+    CONFIRMED, PENDING, NEEDED = 'confirmed', 'pending', 'needed'
+    PARTNER_CHOICES = [(CONFIRMED, 'Confirmed'), (PENDING, 'Waiting for partner to accept'),
+                       (NEEDED, 'Partner needed')]
 
     division = models.ForeignKey(Division, on_delete=models.CASCADE, related_name='entries')
     player1 = models.ForeignKey(User, on_delete=models.PROTECT, related_name='entries_as_p1')
     player2 = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT,
                                 related_name='entries_as_p2')
     player2_name = models.CharField(max_length=80, blank=True, help_text='Partner without an account')
+    partner_status = models.CharField(max_length=10, choices=PARTNER_CHOICES, default=CONFIRMED)
     team_name = models.CharField(max_length=80, blank=True)
     spot = models.PositiveSmallIntegerField()
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=ACTIVE)
@@ -195,9 +232,19 @@ class Entry(models.Model):
 
     @property
     def partner_display(self):
+        """The real partner name: for staff and the player who registered."""
         if self.player2_id:
             return display_name_for(self.player2)
         return self.player2_name
+
+    @property
+    def partner_public(self):
+        """What everyone else sees: nobody is named before they accept."""
+        if self.partner_status == self.PENDING:
+            return 'partner pending'
+        if self.partner_status == self.NEEDED:
+            return 'partner needed'
+        return self.partner_display or 'TBD'
 
     @property
     def name(self):
@@ -205,8 +252,7 @@ class Entry(models.Model):
             return self.team_name
         if self.division.is_scramble:
             return display_name_for(self.player1)
-        p2 = self.partner_display or 'TBD'
-        return f'{display_name_for(self.player1)} & {p2}'
+        return f'{display_name_for(self.player1)} & {self.partner_public}'
 
     @property
     def is_active(self):
@@ -216,11 +262,9 @@ class Entry(models.Model):
         """(user_or_None, name) for each person in this entry."""
         out = [(self.player1, display_name_for(self.player1))]
         if not self.division.is_scramble:
-            out.append((self.player2, self.partner_display or 'TBD'))
+            confirmed = self.partner_status == self.CONFIRMED
+            out.append((self.player2 if confirmed else None, self.partner_public))
         return out
-
-    def has_user(self, user):
-        return user.is_authenticated and user.pk in (self.player1_id, self.player2_id)
 
 
 class Meeting(models.Model):

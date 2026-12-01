@@ -1,19 +1,24 @@
 """Public, spectator and player pages."""
+import io
+
 import segno
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from users.views import safe_next
+
+from . import sports
 from .forms import JoinForm, ScoreForm
-from .models import Division, Event, Match, Meeting
-from .permissions import (can_keep_score, can_manage, can_submit_score, can_view, get_viewable_event,
+from .models import Division, Entry, Event, Match, Meeting, Sport
+from .permissions import (can_keep_score, can_manage, can_submit_score, can_view, can_view_match, get_viewable_event,
                           grant_invite)
-from .services import players, registration, scheduling, scoring
+from .services import partners, players, registration, scheduling, scoring
 from .services.standings import division_standings
 
 
@@ -25,15 +30,32 @@ def invite_url(request, event, division=None):
 
 
 def home(request):
-    context = {
-        'live': players.live_events(request),
-        'open_groups': players.open_for_registration(),
-        'mine': players.my_events(request.user) if request.user.is_authenticated else [],
-    }
-    return render(request, 'events/home.html', context)
+    """Opening page: pick a sport the first time, then go straight to it."""
+    sport = sports.chosen(request)
+    return redirect('events:sport_home', slug=sport.slug) if sport else sport_picker(request)
+
+
+def sport_picker(request):
+    live = Q(events__status=Event.STATUS_LIVE, events__visibility=Event.VIS_PUBLIC)
+    return render(request, 'events/sports.html', {
+        'sports': Sport.objects.filter(is_active=True).annotate(live_count=Count('events', filter=live))})
+
+
+def sport_home(request, slug):
+    sport = get_object_or_404(Sport, slug=slug, is_active=True)
+    request.current_sport = sport
+    response = render(request, 'events/home.html', {
+        'live': players.live_events(request, sport),
+        'open_groups': players.open_for_registration(sport),
+        'mine': players.my_events(request.user, sport) if request.user.is_authenticated else [],
+    })
+    return sports.remember(response, sport)
 
 
 def public_events(request):
+    sport = sports.current_or_only(request)
+    if sport is None:
+        return redirect('events:sports')
     visible = Event.objects.exclude(status=Event.STATUS_DRAFT).filter(visibility=Event.VIS_PUBLIC)
     if request.user.is_authenticated:
         mine = Event.objects.filter(
@@ -41,7 +63,7 @@ def public_events(request):
             Q(divisions__entries__player1=request.user) | Q(divisions__entries__player2=request.user))
         visible = (visible | mine.exclude(status=Event.STATUS_DRAFT)).distinct()
     by_status = {s: [] for s in ('live', 'upcoming', 'completed')}
-    for e in visible.order_by('start_date', 'name'):
+    for e in visible.filter(sport=sport).order_by('start_date', 'name'):
         by_status.setdefault(e.status, []).append(e)
     return render(request, 'events/public_events.html', {'by_status': by_status})
 
@@ -63,8 +85,8 @@ def invite(request, code):
     division = request.GET.get('d')
     if event.is_registration_open:
         url = reverse('events:join', args=[event.slug])
-        return redirect(f'{url}?d={division}' if division else url)
-    return redirect(event)
+        return sports.remember(redirect(f'{url}?d={division}' if division else url), event.sport)
+    return sports.remember(redirect(event), event.sport)
 
 
 def event_detail(request, slug):
@@ -78,6 +100,7 @@ def event_detail(request, slug):
     my_entries = [e for e in players.user_entries(request.user) if e.division.event_id == event.pk]
     context = {
         'event': event, 'divisions': divisions, 'meetings': meetings,
+        'open_divisions': [d for d in divisions if d.spots_remaining],
         'current': current, 'current_time': live_meeting.slot_time(slot) if slot is not None else None,
         'live_meeting': live_meeting,
         'my_entries': my_entries,
@@ -152,6 +175,7 @@ def join(request, slug):
     event = get_object_or_404(Event, slug=slug)
     if not can_view(request, event):
         raise Http404
+    request.current_sport = event.sport
     existing = [e for e in players.user_entries(request.user) if e.division.event_id == event.pk]
     divisions = Division.objects.filter(event=event)
     open_divs = [d for d in divisions if d.spots_remaining > 0]
@@ -188,7 +212,11 @@ def join(request, slug):
                 messages.error(request, str(exc))
             else:
                 if created:
-                    messages.success(request, f"You're in! {entry.name} — {d.name}.")
+                    if entry.partner_status == Entry.PENDING:
+                        messages.success(request, f"Your spot in {d.name} is held. {entry.partner_display} needs to "
+                                                  f"accept in the app.")
+                    else:
+                        messages.success(request, f"You're in! {entry.name} — {d.name}.")
                 else:
                     messages.info(request, f'You were already registered in {d.name}.')
                 return redirect('events:me', slug=event.slug)
@@ -225,13 +253,45 @@ def my_events(request):
     return render(request, 'events/my_events.html', {'mine': players.my_events(request.user)})
 
 
+@require_POST
+@login_required
+def partner_respond(request, entry_id):
+    accept = request.POST.get('answer') == 'accept'
+    try:
+        entry = partners.respond(request.user, entry_id, accept)
+    except partners.PartnerError as exc:
+        messages.error(request, str(exc))
+        return redirect('events:my_events')
+    if accept:
+        messages.success(request, f"You're in! {entry.name} — {entry.division.name}.")
+        return redirect('events:me', slug=entry.division.event.slug)
+    messages.info(request, 'Partner request declined.')
+    return redirect('events:my_events')
+
+
+@require_POST
+@login_required
+def partner_change(request, entry_id):
+    entry = get_object_or_404(Entry.objects.select_related('division__event'), pk=entry_id, player1=request.user)
+    try:
+        entry = partners.change_partner(request.user, entry_id, request.POST.get('partner', ''))
+    except partners.PartnerError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, f'{entry.partner_display} needs to accept in the app.'
+                         if entry.partner_status == Entry.PENDING else f'Your team is now {entry.name}.')
+    return redirect('events:me', slug=entry.division.event.slug)
+
+
 def event_qr(request, slug):
     event = get_viewable_event(request, slug)
     division = None
     if request.GET.get('d'):
         division = Division.objects.filter(event=event, pk=request.GET['d']).first()
     qr = segno.make(invite_url(request, event, division), error='m')
-    resp = HttpResponse(qr.svg_inline(scale=6, dark='#12312b', light='#ffffff'), content_type='image/svg+xml')
+    svg = io.BytesIO()
+    qr.save(svg, kind='svg', scale=6, dark='#0f1f3d', light='#ffffff')
+    resp = HttpResponse(svg.getvalue(), content_type='image/svg+xml')
     resp['Cache-Control'] = 'private, max-age=300'
     return resp
 
@@ -239,13 +299,12 @@ def event_qr(request, slug):
 def match_score(request, match_id):
     match = get_object_or_404(Match.objects.select_related('event', 'meeting', 'division', 'a1', 'a2', 'b1', 'b2'),
                               pk=match_id)
-    if not can_view(request, match.event):
+    if not can_view_match(request, match):
         raise Http404
     staff = can_keep_score(request.user, match.event)
     allowed, reason = can_submit_score(request.user, match)
-    nxt = request.POST.get('next') or request.GET.get('next') or match.event.get_absolute_url()
-    if not nxt.startswith('/'):
-        nxt = match.event.get_absolute_url()
+    request.current_sport = match.event.sport
+    nxt = safe_next(request) or match.event.get_absolute_url()
     if request.method == 'POST':
         if not allowed:
             raise PermissionDenied(reason)
@@ -279,7 +338,7 @@ def match_score(request, match_id):
 @login_required
 def match_dispute(request, match_id):
     match = get_object_or_404(Match, pk=match_id)
-    if not can_view(request, match.event):
+    if not can_view_match(request, match):
         raise Http404
     scoring.flag_dispute(match, request.user, request.POST.get('note', ''))
     messages.info(request, 'Dispute sent to the director. The current score stands until it is reviewed.')

@@ -15,7 +15,7 @@ from django.views.decorators.http import require_POST
 from .forms import (DivisionForm, EventForm, MatchEditForm, MeetingForm, PlanForm, RequestedPairingForm,
                     ScoreForm, StaffEntryForm, StaffForm, SubstituteForm)
 from .models import Division, Entry, Event, EventRole, Match, Meeting, MeetingPlan, RequestedPairing, ScoreAudit
-from .permissions import can_manage, is_organizer, manager_required, roles_for, scorekeeper_required
+from .permissions import can_change_staff, can_manage, is_organizer, manager_required, roles_for, scorekeeper_required
 from .services import playoffs, registration, roster, scheduling
 from .services.lineups import snapshot_lineup
 from .services.scheduling import fmt_time
@@ -161,15 +161,16 @@ def withdraw_view(request, event, entry_id):
     entry = get_object_or_404(Entry, pk=entry_id, division__event=event)
     preview = roster.withdraw_preview(entry)
     if request.method == 'POST':
-        resolutions = {m.pk: request.POST.get(f'm{m.pk}', 'keep') for m in preview['future']}
         try:
-            applied = roster.withdraw(entry, request.user, resolutions)
+            applied = roster.withdraw(entry, request.user)
         except roster.RosterError as exc:
             messages.error(request, str(exc))
         else:
-            messages.success(request, f"{entry.name} withdrawn. {len(preview['completed'])} completed result(s) kept; "
-                                      f"{applied['forfeit']} forfeited, {applied['cancel']} cancelled, "
-                                      f"{applied['keep']} left for you to edit.")
+            parts = [f"{entry.name} withdrawn. Played results kept; {applied['forfeit']} remaining match(es) "
+                     f"won by the opponents by default."]
+            if applied['remove']:
+                parts.append(f"{applied['remove']} removed from draft weeks; generate those drafts again.")
+            messages.success(request, ' '.join(parts))
         return redirect('events:org_roster', slug=event.slug)
     return render(request, 'events/organize/withdraw.html', {'event': event, 'entry': entry, **preview})
 
@@ -447,7 +448,9 @@ def match_delete(request, event, match_id):
 
 @scorekeeper_required
 def court_view(request, event):
-    meetings = list(event.meetings.order_by('number'))
+    manage = can_manage(request.user, event)
+    # Scorekeepers work from published weeks only; drafts belong to the director and co-admins.
+    meetings = [m for m in event.meetings.order_by('number') if manage or m.is_published]
     number = _int_or_none(request.GET.get('meeting'))
     meeting = next((m for m in meetings if m.number == number), None)
     if meeting is None:
@@ -456,14 +459,17 @@ def court_view(request, event):
     current = scheduling.current_round(meeting)[0] if meeting else None
     return render(request, 'events/organize/courts.html', {
         'event': event, 'meetings': meetings, 'meeting': meeting, 'grid': grid, 'current': current,
-        'score_form': ScoreForm(), 'manage': can_manage(request.user, event),
+        'score_form': ScoreForm(), 'manage': manage,
     })
 
 
 @manager_required
 def staff_view(request, event):
+    can_change = can_change_staff(request.user, event)
     form = StaffForm(request.POST or None)
     if request.method == 'POST':
+        if not can_change:
+            raise PermissionDenied('Only the director can change staff.')
         if request.POST.get('remove'):
             EventRole.objects.filter(event=event, pk=request.POST['remove']).delete()
             messages.success(request, 'Role removed.')
@@ -477,7 +483,8 @@ def staff_view(request, event):
                 messages.success(request, f'{user.email} is now a {dict(EventRole.ROLE_CHOICES)[form.cleaned_data["role"]].lower()}.')
             return redirect('events:org_staff', slug=event.slug)
     return render(request, 'events/organize/staff.html', {
-        'event': event, 'form': form, 'roles': event.roles.select_related('user', 'user__player')})
+        'event': event, 'form': form, 'can_change': can_change,
+        'roles': event.roles.select_related('user', 'user__player')})
 
 
 # ------------------------------------------------------------------ standings, ties, playoffs

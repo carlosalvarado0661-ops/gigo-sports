@@ -1,7 +1,13 @@
 """Django Admin is a fallback for superusers; directors use /organize/."""
 from django.contrib import admin
 
-from .models import Division, Entry, Event, EventRole, Match, MatchLineup, Meeting, MeetingPlan, ScoreAudit
+from .models import Division, Entry, Event, EventRole, Match, MatchLineup, Meeting, MeetingPlan, ScoreAudit, Sport
+
+
+@admin.register(Sport)
+class SportAdmin(admin.ModelAdmin):
+    list_display = ('name', 'order', 'is_active')
+    prepopulated_fields = {'slug': ('name',)}
 
 
 class DivisionInline(admin.TabularInline):
@@ -44,4 +50,4 @@ class MatchAdmin(admin.ModelAdmin):
 admin.site.register(Meeting)
 admin.site.register(MeetingPlan)
 admin.site.register(ScoreAudit)
-admin.site.site_header = 'Pickleball Events — admin fallback'
+admin.site.site_header = 'GIGO Sports — admin fallback'

@@ -9,13 +9,17 @@
   {% for r in roles %}
     <div class="division-line">
       <span>{{ r.user.player.display_name|default:r.user.email }} · {{ r.user.email }} · <span class="chip scope">{{ r.get_role_display }}</span></span>
-      <form method="post" class="inline">{% csrf_token %}<button class="btn small light" name="remove" value="{{ r.pk }}">Remove</button></form>
+      {% if can_change %}<form method="post" class="inline">{% csrf_token %}<button class="btn small light" name="remove" value="{{ r.pk }}">Remove</button></form>{% endif %}
     </div>
   {% empty %}<p class="muted">No co-admins or scorekeepers yet.</p>{% endfor %}
 </div>
+{% if can_change %}
 <form method="post" class="form card">
   {% csrf_token %}
-  <div class="form-grid two">{% for f in form %}<p>{{ f.label_tag }}{{ f }}{{ f.errors }}</p>{% endfor %}</div>
+  <div class="form-grid two">{% for f in form %}<p><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{{ f.errors }}</p>{% endfor %}</div>
   <button class="btn" type="submit">Add</button>
 </form>
+{% else %}
+<p class="muted">Only the director can add or remove staff.</p>
+{% endif %}
 {% endblock %}

@@ -28,6 +28,7 @@ class MatchResult:
     score_b: int | None = None
     forfeit_winner: str | None = None   # 'A' or 'B' when the match was forfeited
     forfeit_points: int = 11
+    no_loss: frozenset = frozenset()     # forfeiting side's members who did not cause it
 
     def effective_scores(self):
         if self.forfeit_winner == 'A':
@@ -72,6 +73,8 @@ def tally(participants, results: list[MatchResult]) -> dict:
             continue
         for side, mine, theirs, won in ((r.side_a, a, b, winner == 'A'), (r.side_b, b, a, winner == 'B')):
             for p in side:
+                if not won and p in r.no_loss:
+                    continue
                 row = rows.setdefault(p, StandingRow(p))
                 row.played += 1
                 row.wins += int(won)

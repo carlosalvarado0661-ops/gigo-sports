@@ -6,7 +6,7 @@
 <h1>{{ division.name }}</h1>
 <p class="muted">Official ranking basis: <strong>{{ event.get_ranking_basis_display }}</strong> (whole event). {% if division.playoff_size %}Top {{ division.playoff_size }} advance to a single-elimination playoff.{% else %}No playoff: the leaderboard decides the winner.{% endif %}</p>
 
-{% if division.champion %}<div class="champion">🏆 Champion: {{ division.champion.name }}</div>{% endif %}
+{% if division.champion %}<div class="champion">{% icon 'trophy' %}<span>{{ division.champion.name }}<br><small>Champion</small></span></div>{% endif %}
 {% if not state.pool_finished %}<div class="card warn">Some round-robin matches are still unplayed. Seeding and finishing unlock when every match is played, forfeited or cancelled.</div>{% endif %}
 
 <div class="table-wrap card" style="padding:0">

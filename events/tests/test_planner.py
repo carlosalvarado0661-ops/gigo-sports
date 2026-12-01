@@ -130,6 +130,7 @@ class TargetConflictTests(TestCase):
         self.client.force_login(self.director)
         page = self.client.get(reverse('events:org_meeting', args=[self.event.slug, 1]))
         self.assertContains(page, 'Targets conflict')
+        self.assertContains(page, 'Resolve the targets first')
         self.assertContains(page, 'needs 5 matches, not 4')
         plan = w.plans.get()
         resp = self.client.post(reverse('events:org_meeting_analyze', args=[self.event.slug, 1]), {

@@ -1,5 +1,5 @@
 """
-Django settings for the local Pickleball Events pilot.
+Django settings for the local GIGO Sports pilot.
 
 This configuration is for local development only. It always uses a SQLite
 database file stored inside the PickleballApp folder.

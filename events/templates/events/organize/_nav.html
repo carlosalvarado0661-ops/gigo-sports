@@ -3,10 +3,10 @@
   {% with u=request.resolver_match.url_name %}
   <a href="{% url 'events:org_event' event.slug %}" class="{% if u == 'org_event' %}on{% endif %}">Overview</a>
   <a href="{% url 'events:org_roster' event.slug %}" class="{% if u == 'org_roster' or u == 'org_withdraw' or u == 'org_substitute' %}on{% endif %}">Roster</a>
-  <a href="{% url 'events:org_meeting_new' event.slug %}" class="{% if u == 'org_meeting_new' %}on{% endif %}">+ {% if event.is_league %}Week{% else %}Session{% endif %}</a>
+  <a href="{% url 'events:org_meeting_new' event.slug %}" class="{% if u == 'org_meeting_new' %}on{% endif %}">Add {% if event.is_league %}week{% else %}session{% endif %}</a>
   <a href="{% url 'events:org_courts' event.slug %}" class="{% if u == 'org_courts' %}on{% endif %}">Courts</a>
   <a href="{% url 'events:org_staff' event.slug %}" class="{% if u == 'org_staff' %}on{% endif %}">Staff</a>
   <a href="{% url 'events:org_event_edit' event.slug %}" class="{% if u == 'org_event_edit' %}on{% endif %}">Settings</a>
-  <a href="{{ event.get_absolute_url }}">Public page ↗</a>
+  <a href="{{ event.get_absolute_url }}">Public page</a>
   {% endwith %}
 </nav>

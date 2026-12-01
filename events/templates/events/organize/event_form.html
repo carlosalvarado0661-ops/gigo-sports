@@ -10,7 +10,7 @@
   <div class="form-grid two">
     {% for f in form %}
       <p {% if f.name == 'description' %}style="grid-column:1/-1"{% endif %}>
-        {% if f.field.widget.input_type == 'checkbox' %}<label>{{ f }} {{ f.label }}</label>{% else %}{{ f.label_tag }}{{ f }}{% endif %}
+        {% if f.field.widget.input_type == 'checkbox' %}<label>{{ f }} {{ f.label }}</label>{% else %}<label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% endif %}
         {% if f.help_text %}<span class="helptext">{{ f.help_text }}</span>{% endif %}{{ f.errors }}
       </p>
     {% endfor %}

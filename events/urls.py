@@ -1,12 +1,19 @@
 from django.urls import path
 
 from . import organize_views as org
-from . import views
+from . import pwa, views
 
 app_name = 'events'
 
 urlpatterns = [
     path('', views.home, name='home'),
+    path('sports/', views.sport_picker, name='sports'),
+    path('sports/<slug:slug>/', views.sport_home, name='sport_home'),
+    path('partner/<int:entry_id>/', views.partner_respond, name='partner_respond'),
+    path('partner/<int:entry_id>/change/', views.partner_change, name='partner_change'),
+    path('manifest.webmanifest', pwa.manifest, name='manifest'),
+    path('sw.js', pwa.service_worker, name='service_worker'),
+    path('offline/', pwa.offline, name='offline'),
     path('events/', views.public_events, name='public_events'),
     path('me/', views.my_events, name='my_events'),
     path('join/', views.join_with_code, name='join_code'),

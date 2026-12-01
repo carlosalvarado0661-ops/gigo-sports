@@ -1,0 +1,19 @@
+{% extends "events/base.html" %}
+{% load pb %}
+{% block title %}Choose your sport{% endblock %}
+{% block content %}
+<div class="picker">
+  <header class="page-head"><h1>Choose your sport</h1><p>You can switch at any time from the top of the page.</p></header>
+  {% for s in sports %}
+    <a class="card sport-card" href="{% url 'events:sport_home' s.slug %}">
+      <span class="sport-icon">{% icon s.icon %}</span>
+      <span class="sport-text"><strong>{{ s.name }}</strong><span class="meta">{{ s.tagline }}</span></span>
+      {% if s.live_count %}<span class="chip live">{{ s.live_count }} live</span>{% endif %}
+      {% icon 'chevron' %}
+    </a>
+  {% empty %}
+    <div class="card empty-state">No sports are available yet.</div>
+  {% endfor %}
+  {% if sports|length == 1 %}<p class="muted" style="text-align:center">More sports are on the way.</p>{% endif %}
+</div>
+{% endblock %}
