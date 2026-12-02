@@ -17,7 +17,7 @@
   </div>
   <fieldset class="ranking" id="ranking">
     <legend>Standings &amp; Tiebreaker Rules</legend>
-    {% if form.ranking_locked %}<p class="card warn">Locked because play has started. Changing how teams are ranked now would be unfair.</p>
+    {% if form.ranking_locked %}<p class="card warn">Locked because play has started. Changing how teams are ranked, or what a forfeit is worth, would now be unfair.</p>
     {% else %}<p class="helptext">Used for live standings and for who reaches the playoffs. These lock at the first result.</p>{% endif %}
     <p><label for="{{ form.ranking_basis.id_for_label }}">{{ form.ranking_basis.label }}</label>{{ form.ranking_basis }}<span class="helptext">{{ form.ranking_basis.help_text }}</span>{{ form.ranking_basis.errors }}</p>
     <p class="helptext">Tiebreakers are used in this order, only for teams level on the primary method.</p>

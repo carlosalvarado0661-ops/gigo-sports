@@ -55,8 +55,9 @@ class EventForm(forms.ModelForm):
                                                   initial=chosen[i] if i < len(chosen) else '')
         self.ranking_locked = self.instance.ranking_locked
         if self.ranking_locked:
-            for name in ['ranking_basis', *self.TIEBREAKS]:
+            for name in ['ranking_basis', 'forfeit_points', *self.TIEBREAKS]:
                 self.fields[name].disabled = True
+            self.fields['forfeit_points'].help_text = 'Locked: play has started, and it counts in the standings.'
 
     @property
     def main_fields(self):

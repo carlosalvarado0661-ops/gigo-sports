@@ -3,6 +3,7 @@
 {% block title %}My schedule · {{ event.name }}{% endblock %}
 {% block content %}
 {% include "events/partials/event_tabs.html" with tab="me" %}
+{% include "events/partials/alert_strip.html" %}
 <div class="columns">
 <div>
 <p class="muted">{% for e in info.entries %}{{ e.division.name }} · {{ e.name }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</p>

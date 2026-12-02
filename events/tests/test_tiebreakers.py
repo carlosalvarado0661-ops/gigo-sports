@@ -347,7 +347,7 @@ class LockTests(Base):
         admin = site._registry[Event]
         self.assertEqual(admin.get_readonly_fields(None, self.event), ())
         self.play(0, 1, 11, 4)
-        self.assertEqual(admin.get_readonly_fields(None, Event.objects.get(pk=self.event.pk)), ('ranking_basis', 'tiebreakers'))
+        self.assertEqual(admin.get_readonly_fields(None, Event.objects.get(pk=self.event.pk)), ('ranking_basis', 'tiebreakers', 'forfeit_points'))
 
 
 class UpdateTests(Base):
@@ -383,11 +383,18 @@ class UpdateTests(Base):
         roster.withdraw(self.teams[2], self.director)                # forfeits what is left
         self.assertEqual(next(r for r in division_standings(self.div) if r.entry == self.teams[0]).wins, 1)
 
-    def test_forfeit_points_setting_is_used_at_once(self):
+    def test_forfeit_score_is_used_and_then_locks(self):
+        self.client.post(self.edit, self.data(forfeit_points=15))
         m = add_match(self.week(), self.div, self.teams[0], self.teams[1])
         scoring.record_forfeit(m, self.director, 'A')
-        self.client.post(self.edit, self.data(forfeit_points=15))
         self.assertEqual(division_standings(Division.objects.get(pk=self.div.pk))[0].diff, 15)
+        page = self.client.post(self.edit, self.data(forfeit_points=21))
+        self.assertEqual(Event.objects.get(pk=self.event.pk).forfeit_points, 15)
+        self.assertContains(self.client.get(self.edit), 'what a forfeit is worth')
+        e = Event.objects.get(pk=self.event.pk)
+        e.forfeit_points = 21
+        with self.assertRaises(ValidationError):
+            e.save()
 
     def test_weekly_table_uses_the_same_rules(self):
         self.play(0, 2, 20, 10)

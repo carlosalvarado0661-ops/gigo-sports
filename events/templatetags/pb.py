@@ -22,6 +22,8 @@ ICONS = {
     'paddle': '<path d="M14.5 3.5a6 6 0 0 1 4 10l-3 3a3 3 0 0 1-4.200 0l-3.800-3.800a3 3 0 0 1 0-4.200l3-3a6 6 0 0 1 4-2z"/><path d="M9 15l-5.500 5.500"/>',
     'ball': '<circle cx="12" cy="12" r="9"/><path d="M5.600 5.600a9 9 0 0 1 0 12.800M18.400 5.600a9 9 0 0 0 0 12.800"/>',
     'people': '<circle cx="8.500" cy="8" r="3.500" fill="currentColor" stroke="none"/><circle cx="16.500" cy="8.500" r="3" fill="currentColor" stroke="none"/><path d="M1.500 19c0-3.700 3-6 7-6s7 2.300 7 6z" fill="currentColor" stroke="none"/><path d="M17 13.200c3.300 0 5.500 2 5.500 5.300V19h-5c0-2.300-.700-4.200-2-5.500.500-.200 1-.300 1.500-.300z" fill="currentColor" stroke="none"/>',
+    'close': '<path d="M6 6l12 12M18 6L6 18"/>',
+    'bell': '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
     'chevron': '<path d="M9 6l6 6-6 6"/>',
     'switch': '<path d="M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"/>',
     'login': '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/>',

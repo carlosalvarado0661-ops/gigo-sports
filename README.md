@@ -94,6 +94,7 @@ addresses are fictional (`@example.com`).
 | `/users/register/` | Sign up to play, or to organize (`?as=organizer` preselects it; a site admin approves) |
 | `/users/profile/` | My profile: photo, flag, skill level, match statistics |
 | `/users/profile/edit/` | Edit profile and photo |
+| `/updates/` | A player's updates: their matches moved, cancelled, added or re-paired (in the app only, no email yet) |
 | `/organize/` | Organizer dashboard |
 | `/organize/start/` | Ask to become an organizer (also linked from the profile) |
 | `/organize/requests/` | Site admins approve, add and remove organizers |

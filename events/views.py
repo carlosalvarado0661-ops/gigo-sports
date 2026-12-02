@@ -9,16 +9,17 @@ from django.db.models import Count, Prefetch, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from users.views import safe_next
 
 from . import sports
 from .forms import JoinForm, ScoreForm
-from .models import Division, Entry, Event, Match, Meeting, Sport
+from .models import Alert, Division, Entry, Event, Match, Meeting, Sport
 from .permissions import (can_keep_score, can_manage, can_submit_score, can_view, can_view_match, get_viewable_event,
                           grant_invite, roles_for)
-from .services import cards, partners, players, playoffs, registration, scheduling, scoring
+from .services import alerts, cards, partners, players, playoffs, registration, scheduling, scoring
 from .services.dates import focus_meeting, today
 from .services.standings import division_standings, rules_for
 
@@ -323,24 +324,25 @@ def match_score(request, match_id):
             raise PermissionDenied(reason)
         action = request.POST.get('action', 'score')
         try:
-            if action == 'forfeit':
-                scoring.record_forfeit(match, request.user, request.POST.get('winner'), request.POST.get('note', ''))
-                messages.success(request, 'Forfeit recorded.')
-            elif action == 'clear':
-                scoring.clear_result(match, request.user)
-                messages.success(request, 'Result cleared.')
-            else:
-                form = ScoreForm(request.POST)
-                if not form.is_valid():
-                    raise scoring.ScoreError('Enter both scores (0–99).')
-                scoring.record_score(match, request.user, form.cleaned_data['score_a'], form.cleaned_data['score_b'])
-                messages.success(request, f'Score saved: {match.side_label("A")} {match.score_a} – '
-                                          f'{match.score_b} {match.side_label("B")}.')
-            if staff and match.stage == Match.POOL:
-                division = Division.objects.select_related('event').get(pk=match.division_id)
-                stale = playoffs.stale_reason(division)
-                if stale:
-                    messages.warning(request, f'{division.name}: {stale} The director can fix this under Standings & playoffs.')
+            with alerts.watch(match.event, request.user):
+                if action == 'forfeit':
+                    scoring.record_forfeit(match, request.user, request.POST.get('winner'), request.POST.get('note', ''))
+                    messages.success(request, 'Forfeit recorded.')
+                elif action == 'clear':
+                    scoring.clear_result(match, request.user)
+                    messages.success(request, 'Result cleared.')
+                else:
+                    form = ScoreForm(request.POST)
+                    if not form.is_valid():
+                        raise scoring.ScoreError('Enter both scores (0–99).')
+                    scoring.record_score(match, request.user, form.cleaned_data['score_a'], form.cleaned_data['score_b'])
+                    messages.success(request, f'Score saved: {match.side_label("A")} {match.score_a} – '
+                                              f'{match.score_b} {match.side_label("B")}.')
+                if staff and match.stage == Match.POOL:
+                    division = Division.objects.select_related('event').get(pk=match.division_id)
+                    stale = playoffs.stale_reason(division)
+                    if stale:
+                        messages.warning(request, f'{division.name}: {stale} The director can fix this under Standings & playoffs.')
             return redirect(nxt)
         except scoring.ScoreError as exc:
             messages.error(request, str(exc))
@@ -361,3 +363,24 @@ def match_dispute(request, match_id):
     scoring.flag_dispute(match, request.user, request.POST.get('note', ''))
     messages.info(request, 'Dispute sent to the director. The current score stands until it is reviewed.')
     return redirect('events:match_score', match_id=match.pk)
+
+
+@login_required
+def alerts_view(request):
+    """The signed-in person's own updates. Nobody else's can be listed or opened."""
+    if request.method == 'POST':
+        Alert.objects.filter(user=request.user, read_at=None).update(read_at=timezone.now())
+        return redirect('events:alerts')
+    items = list(Alert.objects.filter(user=request.user).select_related('event')[:50])
+    return render(request, 'events/alerts.html', {'alerts': items, 'has_unread': any(not a.read_at for a in items)})
+
+
+@login_required
+def alert_open(request, pk):
+    alert = get_object_or_404(Alert.objects.select_related('event'), pk=pk, user=request.user)
+    if alert.read_at is None:
+        Alert.objects.filter(pk=alert.pk).update(read_at=timezone.now())
+    event = alert.event
+    if any(e.division.event_id == event.pk for e in players.user_entries(request.user)):
+        return redirect('events:me', slug=event.slug)
+    return redirect(event)

@@ -99,9 +99,10 @@ class Event(models.Model):
 
     def save(self, *args, **kwargs):
         fields = kwargs.get('update_fields')
-        if self.pk and (fields is None or {'ranking_basis', 'tiebreakers'} & set(fields)):
-            old = Event.objects.filter(pk=self.pk).values_list('ranking_basis', 'tiebreakers').first()
-            if old and old != (self.ranking_basis, self.tiebreakers) and self.ranking_locked:
+        locked = ('ranking_basis', 'tiebreakers', 'forfeit_points')      # they decide the standings
+        if self.pk and (fields is None or set(locked) & set(fields)):
+            old = Event.objects.filter(pk=self.pk).values_list(*locked).first()
+            if old and old != tuple(getattr(self, f) for f in locked) and self.ranking_locked:
                 raise ValidationError('Ranking rules are locked because play has started.')
         if self.sport_id is None:
             self.sport = Sport.default()
@@ -596,3 +597,28 @@ class ScoreAudit(models.Model):
 
     class Meta:
         ordering = ['-at']
+
+
+class Alert(models.Model):
+    """A change to someone's match, shown under Updates. Made by services/alerts.py."""
+    ICONS = {'moved': 'switch', 'cancelled': 'close', 'removed': 'close', 'lineup': 'user',
+             'new': 'calendar', 'published': 'calendar', 'hidden': 'calendar'}
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='alerts')
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='+')
+    match = models.ForeignKey(Match, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    kind = models.CharField(max_length=12)
+    text = models.CharField(max_length=300)
+    created_at = models.DateTimeField(default=timezone.now)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at', '-pk']
+        indexes = [models.Index(fields=['user', 'read_at'], name='alert_unread')]
+
+    def __str__(self):
+        return self.text
+
+    @property
+    def icon(self):
+        return self.ICONS.get(self.kind, 'calendar')

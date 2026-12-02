@@ -18,6 +18,7 @@ from .forms import (DivisionForm, EventForm, MatchEditForm, MeetingForm, NewDate
 from .models import Division, Entry, Event, EventRole, Match, Meeting, MeetingPlan, RequestedPairing, ScoreAudit
 from .permissions import can_change_staff, can_manage, is_organizer, manager_required, roles_for, scorekeeper_required
 from .services import match_changes, organizers, playoffs, proposals, registration, review, roster, scheduling
+from .services.alerts import alerting
 from .services.dates import focus_meeting, today
 from .services.lineups import snapshot_lineup
 from .services.scheduling import fmt_time
@@ -108,6 +109,7 @@ def event_create(request):
 
 
 @manager_required
+@alerting
 def event_edit(request, event):
     form = EventForm(request.POST or None, instance=event)
     if request.method == 'POST' and form.is_valid():
@@ -143,6 +145,7 @@ def event_hub(request, event):
 
 @require_POST
 @manager_required
+@alerting
 def event_quick(request, event):
     """One-tap toggles from the hub. Registration and event status are independent."""
     what = request.POST.get('what')
@@ -211,6 +214,7 @@ def roster_view(request, event):
 
 
 @manager_required
+@alerting
 def withdraw_view(request, event, entry_id):
     entry = get_object_or_404(Entry, pk=entry_id, division__event=event)
     preview = roster.withdraw_preview(entry)
@@ -230,6 +234,7 @@ def withdraw_view(request, event, entry_id):
 
 
 @manager_required
+@alerting
 def substitute_view(request, event, entry_id):
     entry = get_object_or_404(Entry, pk=entry_id, division__event=event, status=Entry.ACTIVE)
     form = SubstituteForm(request.POST or None)
@@ -285,6 +290,7 @@ def _get_meeting(event, number):
 
 
 @manager_required
+@alerting
 def meeting_planner(request, event, number):
     meeting = _get_meeting(event, number)
     scheduling.ensure_plans(meeting)
@@ -399,6 +405,7 @@ def _proposal_rows(proposal):
 
 @require_POST
 @manager_required
+@alerting
 def meeting_proposal(request, event, number):
     meeting = _get_meeting(event, number)
     if request.POST.get('action') == 'publish':
@@ -477,12 +484,14 @@ def _do_generate(request, event, meeting, save=None):
 
 @require_POST
 @manager_required
+@alerting
 def meeting_generate(request, event, number):
     return _do_generate(request, event, _get_meeting(event, number))
 
 
 @require_POST
 @manager_required
+@alerting
 def meeting_publish(request, event, number):
     meeting = _get_meeting(event, number)
     action = request.POST.get('action', 'publish')
@@ -506,6 +515,7 @@ def meeting_publish(request, event, number):
 
 @require_POST
 @manager_required
+@alerting
 def meeting_delete(request, event, number):
     meeting = _get_meeting(event, number)
     if meeting.matches.filter(status__in=Match.DONE_STATUSES).exists():
@@ -519,6 +529,7 @@ def meeting_delete(request, event, number):
 # ------------------------------------------------------------------ matches
 
 @manager_required
+@alerting
 def match_edit(request, event, match_id):
     match = get_object_or_404(Match, pk=match_id, event=event)
     if match.meeting is None:
@@ -571,6 +582,7 @@ def match_edit(request, event, match_id):
 
 
 @manager_required
+@alerting
 def match_move(request, event, match_id):
     match = get_object_or_404(Match.objects.select_related('meeting', 'event'), pk=match_id, event=event)
     try:
@@ -593,6 +605,7 @@ def match_move(request, event, match_id):
 
 @require_POST
 @manager_required
+@alerting
 def match_cancel(request, event, match_id):
     match = get_object_or_404(Match, pk=match_id, event=event)
     try:
@@ -614,6 +627,7 @@ def match_cancel(request, event, match_id):
 
 
 @manager_required
+@alerting
 def match_add(request, event, number):
     meeting = _get_meeting(event, number)
     division = get_object_or_404(Division, pk=request.GET.get('division') or request.POST.get('division'), event=event)
@@ -638,6 +652,7 @@ def match_add(request, event, number):
 
 @require_POST
 @manager_required
+@alerting
 def match_delete(request, event, match_id):
     match = get_object_or_404(Match, pk=match_id, event=event)
     number = match.meeting.number if match.meeting else None
@@ -697,6 +712,7 @@ def staff_view(request, event):
 # ------------------------------------------------------------------ standings, ties, playoffs
 
 @manager_required
+@alerting
 def playoffs_view(request, event, division_id):
     division = get_object_or_404(Division, pk=division_id, event=event)
     if request.method == 'POST':

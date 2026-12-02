@@ -143,7 +143,7 @@ also be used. None can be used twice, and none can repeat the primary method.
 | Division format (fixed/scramble) | the division has any matches |
 | Division capacity | cannot go below the number of registered entries |
 | Playoff size | playoff seeds are published |
-| Ranking method and tiebreakers | any match has a result |
+| Ranking method, tiebreakers and forfeit score | any match has a result |
 | Completed matches | cannot be moved, re-paired or deleted (clear the result first) |
 | A playoff winner | cannot change after the next round is played (clear that round first) |
 

@@ -1,0 +1,19 @@
+{% extends "events/base.html" %}
+{% load pb %}
+{% block title %}Updates{% endblock %}
+{% block content %}
+<div class="section-head" style="margin-top:0">
+  <h1 class="mt0">Updates</h1>
+  {% if has_unread %}<form method="post" class="inline">{% csrf_token %}<button class="btn small light" name="action" value="read">Mark all as read</button></form>{% endif %}
+</div>
+<p class="muted">Changes to your matches: times, courts, dates, opponents and cancellations.</p>
+{% for a in alerts %}
+  <a class="card alert-row {% if not a.read_at %}unread{% endif %}" href="{% url 'events:alert_open' a.pk %}">
+    <span class="alert-icon" aria-hidden="true">{% icon a.icon %}</span>
+    <span class="alert-text">{% if not a.read_at %}<span class="sr-only">New. </span>{% endif %}<strong>{{ a.event.name }}</strong><span>{{ a.text }}</span><small>{{ a.created_at|date:"D, M j" }} · {{ a.created_at|date:"g:i A" }}</small></span>
+    {% icon 'chevron' %}
+  </a>
+{% empty %}
+  <div class="card empty-state"><p>No updates yet. When a match of yours changes, it appears here.</p></div>
+{% endfor %}
+{% endblock %}

@@ -29,7 +29,7 @@ class EventAdmin(admin.ModelAdmin):
     inlines = [DivisionInline, RoleInline]
 
     def get_readonly_fields(self, request, obj=None):
-        return ('ranking_basis', 'tiebreakers') if obj and obj.ranking_locked else ()
+        return ('ranking_basis', 'tiebreakers', 'forfeit_points') if obj and obj.ranking_locked else ()
 
 
 @admin.register(Entry)

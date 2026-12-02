@@ -171,6 +171,17 @@ a.card:hover { border-color: var(--blue); }
 p.bad, span.bad, strong.bad { color: var(--bad); }
 p.warn { color: var(--warn); }
 p.ok { color: var(--blue); }
+.alert-strip { display: flex !important; align-items: center; gap: 12px; color: var(--blue-dark); }
+.alert-strip > span { flex: 1; }
+.alert-row { display: flex !important; align-items: flex-start; gap: 14px; }
+.alert-row > .icon { margin-top: 10px; color: var(--muted); }
+.alert-icon { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #eef1f6; color: var(--muted); }
+.alert-icon .icon { width: 20px; height: 20px; vertical-align: 0; }
+.alert-row.unread { border-color: var(--blue-line); background: var(--blue-soft); }
+.alert-row.unread .alert-icon { background: var(--blue); color: #fff; }
+.alert-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.alert-text strong, .alert-text span, .alert-text small { display: block; }
+.alert-text small { margin-top: 4px; }
 .rules-line { margin: 12px 0; color: var(--ink); }
 .rules-line:empty { display: none; }
 fieldset.ranking { margin: 20px 0; }

@@ -1,7 +1,8 @@
 {% extends "events/base.html" %}
 {% block title %}My events{% endblock %}
 {% block content %}
-<h1>My events</h1>
+<div class="section-head" style="margin-top:0"><h1 class="mt0">My events</h1><a href="{% url 'events:alerts' %}">Updates</a></div>
+{% include "events/partials/alert_strip.html" %}
 {% include "events/partials/partner_invites.html" %}
 {% for row in mine %}
   {% include "events/partials/my_event_card.html" with row=row %}

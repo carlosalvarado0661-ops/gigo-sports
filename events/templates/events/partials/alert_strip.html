@@ -1,0 +1,5 @@
+{% load pb %}{% if unread_alerts %}
+<a class="card callout alert-strip" href="{% url 'events:alerts' %}">
+  {% icon 'bell' %}<span><strong>{{ unread_alerts }} new update{{ unread_alerts|pluralize }}</strong> to your matches</span>{% icon 'chevron' %}
+</a>
+{% endif %}

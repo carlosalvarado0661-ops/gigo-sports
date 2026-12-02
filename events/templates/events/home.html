@@ -5,6 +5,7 @@
 {% block content %}
 <h1 class="sr-only">{{ current_sport.name }}</h1>
 {% include "events/partials/partner_invites.html" %}
+{% include "events/partials/alert_strip.html" %}
 <section class="first" aria-labelledby="open-h">
   <div class="section-head"><h2 id="open-h">Open for registration</h2><a href="{% url 'events:public_events' %}">All events</a></div>
   {% include "events/partials/event_days.html" with groups=open_groups key="open" %}
