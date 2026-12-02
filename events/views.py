@@ -17,7 +17,7 @@ from users.views import safe_next
 from . import sports
 from .forms import JoinForm, ScoreForm
 from .models import Alert, Division, Entry, Event, Match, Meeting, Sport
-from .permissions import (can_keep_score, can_manage, can_submit_score, can_view, can_view_match, get_viewable_event,
+from .permissions import (can_keep_score, is_organizer, can_manage, can_submit_score, can_view, can_view_match, get_viewable_event,
                           grant_invite, roles_for)
 from .services import alerts, cards, partners, players, playoffs, registration, scheduling, scoring
 from .services.dates import focus_meeting, today
@@ -381,6 +381,8 @@ def alert_open(request, pk):
     if alert.read_at is None:
         Alert.objects.filter(pk=alert.pk).update(read_at=timezone.now())
     event = alert.event
+    if event is None:          # an answer to an organizer request
+        return redirect('events:org_dashboard' if is_organizer(request.user) else 'events:org_start')
     if any(e.division.event_id == event.pk for e in players.user_entries(request.user)):
         return redirect('events:me', slug=event.slug)
     return redirect(event)

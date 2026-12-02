@@ -67,6 +67,9 @@ def next_match_info(user, event):
         theirs = [l for l in m.lineup.all() if l.side != side]
         info.update(match=m, partner=[l.name for l in mine if l.user_id != user.pk],
                     opponents=[l.name for l in theirs])
+        later = upcoming[1:] + [c for c in info['cancelled'] if _sort_key(c) > _sort_key(m)]
+        info['later'] = [{'m': x, 'opponents': ' & '.join(l.name for l in x.lineup.all() if l.side != x.user_side(user))}
+                         for x in sorted(later, key=_sort_key)]
         return info
     if event.status == Event.STATUS_COMPLETED or event.has_ended:
         info['message'] = 'This event has finished.'

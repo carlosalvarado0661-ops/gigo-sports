@@ -97,7 +97,7 @@ addresses are fictional (`@example.com`).
 | `/updates/` | A player's updates: their matches moved, cancelled, added or re-paired (in the app only, no email yet) |
 | `/organize/` | Organizer dashboard |
 | `/organize/start/` | Ask to become an organizer (also linked from the profile) |
-| `/organize/requests/` | Site admins approve, add and remove organizers |
+| `/organize/requests/` | Site admins approve, add and remove organizers. New requests are emailed to `GIGO_ORGANIZER_EMAILS` (comma-separated), or to every site admin when it is not set. Locally the email prints in the server terminal |
 | `/organize/<event>/meetings/<n>/` | Weekly planner: settings, live target analysis, generate, edit, publish |
 | `/organize/<event>/courts/` | Court-by-court event-day view with quick score entry |
 

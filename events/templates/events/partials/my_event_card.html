@@ -8,4 +8,4 @@
   </div>
   {% if not row.info.match %}<p class="muted" style="margin-top:8px">{{ row.info.message }}</p>{% endif %}
 </a>
-{% if row.info.match %}{% include "events/partials/next_match.html" with info=row.info %}{% endif %}
+{% if row.info.match %}{% include "events/partials/next_match.html" with info=row.info %}{% include "events/partials/later_matches.html" with info=row.info link=row.event %}{% endif %}

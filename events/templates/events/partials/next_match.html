@@ -1,5 +1,5 @@
 {% load pb %}<div class="next-match">
-  <div class="label">{{ label|default:"Your next match" }}</div>
+  <div class="label">{{ label|default:"Your next match" }}{% if changed_matches|contains:info.match.pk %} <span class="chip new">Updated</span>{% endif %}</div>
   <div class="big">{{ info.match.start_time|t12|default:"Time to be decided" }}{% if info.match.court %}<span class="court">Court {{ info.match.court }}</span>{% endif %}</div>
   {% if info.match.meeting %}<div class="when">{{ info.match.meeting.date|date:"l, M j" }} · {{ info.match.meeting.title }}</div>{% endif %}
   <dl>

@@ -14,7 +14,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 PORT = '8080'
-ENV = {**os.environ, 'DJANGO_DB': 'phone_test.sqlite3', 'DJANGO_DEBUG': '0'}
+ENV = {**os.environ, 'DJANGO_DB': 'phone_test.sqlite3', 'DJANGO_DEBUG': '0', 'DJANGO_COOKIE_PREFIX': 'phonetest_'}
 
 
 def my_address():
@@ -45,7 +45,8 @@ def main():
     manage('shell', '-v', '0', '-c', "from django.contrib.auth import get_user_model as g; "
                                      "g().objects.filter(is_superuser=True).update(is_active=False)")
     ENV['DJANGO_EXTRA_HOSTS'] = address
-    print(f'\n  On your phone open:  http://{address}:{PORT}/\n\n'
+    print(f'\n  On your phone open:  http://{address}:{PORT}/'
+          f'\n  On this PC open:     http://{address}:{PORT}/  (not 127.0.0.1, which is your normal copy)\n\n'
           '  If Windows Firewall asks, allow Python on private networks. Press Ctrl+C here to stop.\n', flush=True)
     try:
         manage('runserver', f'{"127.0.0.1" if only_here else "0.0.0.0"}:{PORT}', '--noreload', '--insecure')

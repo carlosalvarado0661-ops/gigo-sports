@@ -27,6 +27,7 @@
               </form>
               {% endif %}
               <a class="text-link" href="{% url 'events:match_score' m.pk %}?next={{ request.get_full_path|urlencode }}">{% if m.is_done %}Correct / forfeit{% else %}More options{% endif %}</a>
+              {% if manage and not m.is_done %}<a class="text-link" href="{% url 'events:org_match_edit' event.slug m.pk %}?from=courts" aria-label="Move or swap {{ m }}">Move / swap</a>{% endif %}
             {% else %}<div class="empty">open</div>{% endif %}</td>
           {% endfor %}
         </tr>

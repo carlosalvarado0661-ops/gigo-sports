@@ -10,6 +10,9 @@ from users.models import display_name_for
 
 register = template.Library()
 
+# A pickleball paddle beside a ball. The ball's holes are cut out, so the background shows through.
+PICKLEBALL = ('<g transform="translate(-2.600 2.600) rotate(45 12 12)"><path d="M9.400 .8h5.200a3.100 3.100 0 0 1 3.100 3.100V9c0 2.600-1.500 4.100-3.900 5.100V20a1.800 1.800 0 0 1-3.600 0v-5.900C7.800 13.100 6.300 11.600 6.300 9V3.900A3.100 3.100 0 0 1 9.400 .8z"/><path d="M10.200 16.200h3.600"/></g><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M20.6 0.19999999999999973a3.2 3.2 0 1 1 0 6.4a3.2 3.2 0 1 1 0 -6.4zM20.60 2.80a0.6 0.6 0 1 0 0 1.20a0.6 0.6 0 1 0 0 -1.20zM20.60 1.07a0.48 0.48 0 1 0 0 0.96a0.48 0.48 0 1 0 0 -0.96zM20.60 4.77a0.48 0.48 0 1 0 0 0.96a0.48 0.48 0 1 0 0 -0.96zM18.75 2.92a0.48 0.48 0 1 0 0 0.96a0.48 0.48 0 1 0 0 -0.96zM22.45 2.92a0.48 0.48 0 1 0 0 0.96a0.48 0.48 0 1 0 0 -0.96z"/>')
+
 # One outline icon set (24px grid, 2px stroke).
 ICONS = {
     'home': '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
@@ -19,7 +22,7 @@ ICONS = {
     'pencil': '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
     'back': '<path d="M15 5l-7 7 7 7"/>',
     'user': '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
-    'paddle': '<path d="M14.5 3.5a6 6 0 0 1 4 10l-3 3a3 3 0 0 1-4.200 0l-3.800-3.800a3 3 0 0 1 0-4.200l3-3a6 6 0 0 1 4-2z"/><path d="M9 15l-5.500 5.500"/>',
+    'paddle': PICKLEBALL,
     'ball': '<circle cx="12" cy="12" r="9"/><path d="M5.600 5.600a9 9 0 0 1 0 12.800M18.400 5.600a9 9 0 0 0 0 12.800"/>',
     'people': '<circle cx="8.500" cy="8" r="3.500" fill="currentColor" stroke="none"/><circle cx="16.500" cy="8.500" r="3" fill="currentColor" stroke="none"/><path d="M1.500 19c0-3.700 3-6 7-6s7 2.300 7 6z" fill="currentColor" stroke="none"/><path d="M17 13.200c3.300 0 5.500 2 5.500 5.300V19h-5c0-2.300-.700-4.200-2-5.500.500-.200 1-.300 1.500-.300z" fill="currentColor" stroke="none"/>',
     'close': '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -33,7 +36,7 @@ ICONS = {
 
 # Drawn per sport. A sport without its own drawing uses the icon chosen in its settings.
 SPORT_ICONS = {
-    'pickleball': '<path d="M12.600 5.200l2.200-1.300a2.600 2.600 0 0 1 3 .200l2.200 2.200a2.600 2.600 0 0 1 .400 3.100l-2.600 4.300a4 4 0 0 1-5.500 1.400L10 17.400a2 2 0 0 1-2.800 0l-.600-.600a2 2 0 0 1 0-2.800l2.200-2.300a4 4 0 0 1 1.200-5z"/><path d="M7.400 16.600l-3.900 3.900"/><circle cx="18" cy="6" r="4.200" fill="currentColor" stroke="none"/><g fill="var(--blue)" stroke="none"><circle cx="18" cy="6" r=".800"/><circle cx="18" cy="3.700" r=".600"/><circle cx="18" cy="8.300" r=".600"/><circle cx="15.700" cy="6" r=".600"/><circle cx="20.300" cy="6" r=".600"/></g>',
+    'pickleball': PICKLEBALL,
     'tennis': '<ellipse cx="14.500" cy="8.500" rx="5" ry="6" transform="rotate(40 14.500 8.500)"/><path d="M10.600 13.200L4 20.500M11 6.500l7 5M13.500 4.200l5.300 3.800M18.800 5.500l-6.500 7M16 3.500l-5.500 6"/><circle cx="19" cy="18.500" r="2.200"/>',
     'padel': '<path d="M14 3a6 6 0 0 1 4.200 10.200l-1.700 1.700a3.500 3.500 0 0 1-4.600.300L8.800 18.300"/><path d="M14 3a6 6 0 0 0-4.200 1.800L8.100 6.500a3.500 3.500 0 0 0-.300 4.600l1.700 2.500-5.500 6.900"/><g fill="currentColor" stroke="none"><circle cx="14" cy="7" r=".900"/><circle cx="11" cy="9" r=".900"/><circle cx="16.500" cy="9.500" r=".900"/><circle cx="13.500" cy="11.500" r=".900"/></g>',
     'badminton': '<path d="M9.500 14.500L4 5l4 1 1-4 4 2.500L17 3l.500 4L21 8l-6.500 7.500"/><path d="M9.500 14.500a3.500 3.500 0 1 0 5 1"/><path d="M8 6l4 7M13 4.500l.500 8"/>',
@@ -109,5 +112,5 @@ def signed(n):
 def match_card(context, match, show_score_link=False, show_meta=True, show_time=True, show_division=True,
                done_label='Correct score'):
     return {'m': match, 'show_score_link': show_score_link, 'show_meta': show_meta, 'show_time': show_time,
-            'show_division': show_division, 'done_label': done_label,
+            'show_division': show_division, 'done_label': done_label, 'changed': match.pk in context.get('changed_matches', ()),
             'request': context.get('request'), 'user': context.get('user')}

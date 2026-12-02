@@ -16,8 +16,9 @@
     <span class="score">{% if m.status == 'completed' %}{{ m.score_b }}{% elif m.status == 'forfeit' and w == 'B' %}W{% endif %}</span>
   </div>
   {% endwith %}
-  {% if m.status == 'forfeit' or m.status == 'cancelled' or m.was_rescheduled or m.disputed or show_score_link %}
+  {% if m.status == 'forfeit' or m.status == 'cancelled' or m.was_rescheduled or m.disputed or show_score_link or changed %}
   <div class="tags chips">
+    {% if changed %}<span class="chip new">Updated</span>{% endif %}
     {% if m.status == 'forfeit' %}<span class="chip warn">Forfeit</span>{% endif %}
     {% if m.status == 'cancelled' %}<span class="chip warn">Cancelled{% if m.cancel_note %}: {{ m.cancel_note }}{% endif %}</span>{% endif %}
     {% if m.was_rescheduled and m.status != 'cancelled' %}<span class="chip scope">Rescheduled{% if m.reschedule_note %}: {{ m.reschedule_note }}{% endif %}</span>{% endif %}

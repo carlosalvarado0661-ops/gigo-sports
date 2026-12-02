@@ -64,7 +64,7 @@ def organizer_start(request):
     form = OrganizerRequestForm(request.POST or None, initial={
         f: getattr(req, f) for f in ('organization', 'location', 'note')} if req else None)
     if request.method == 'POST' and form.is_valid():
-        organizers.ask(request.user, form.cleaned_data)
+        organizers.ask(request.user, form.cleaned_data, request.build_absolute_uri(reverse('events:org_requests')))
         messages.success(request, 'Request sent. You will see the answer on this page.')
         return redirect('events:org_start')
     return render(request, 'events/organize/start.html', {'form': form, 'req': req})
@@ -546,11 +546,13 @@ def match_edit(request, event, match_id):
     if moving:
         target = get_object_or_404(match_changes.move_targets(match), number=_int_or_none(moving))
     form = MatchEditForm(request.POST or None, instance=match, meeting=target, moving=bool(moving))
+    back = _back(request, event, match.meeting)
 
     def page():
         return render(request, 'events/organize/match_form.html', {
             'event': event, 'form': form, 'match': Match.objects.get(pk=match_id), 'meeting': target,
-            'moving': bool(moving), 'can_cancel': match.stage == Match.POOL})
+            'moving': bool(moving), 'can_cancel': match.stage == Match.POOL, 'back': back,
+            'swaps': [] if moving or match.is_done else match_changes.swap_candidates(match)})
     if request.method == 'POST' and form.is_valid():
         m = form.save(commit=False)
         slot, court, typed = m.slot_index, m.court, m.reschedule_note
@@ -577,7 +579,8 @@ def match_edit(request, event, match_id):
             messages.success(request, f'Match moved to {target.title}.' if moving else 'Match updated.')
         if moving:
             messages.info(request, f'{old.title} now has one match fewer. Generating {old.title} again would replace it.')
-        return redirect(reverse('events:org_meeting', args=[event.slug, target.number]) + '#draft')
+            return redirect(reverse('events:org_meeting', args=[event.slug, target.number]) + '#draft')
+        return redirect(back)
     return page()
 
 
@@ -601,6 +604,31 @@ def match_move(request, event, match_id):
             return redirect(reverse('events:org_meeting', args=[event.slug, meeting.number]) + '#draft')
     return render(request, 'events/organize/match_move.html', {
         'event': event, 'match': match, 'form': form, 'targets': match_changes.move_targets(match)})
+
+
+def _back(request, event, meeting):
+    """Return to the court view when the edit started there, otherwise to the planner."""
+    if (request.GET.get('from') or request.POST.get('from')) == 'courts':
+        return reverse('events:org_courts', args=[event.slug]) + f'?meeting={meeting.number}'
+    return reverse('events:org_meeting', args=[event.slug, meeting.number]) + '#draft'
+
+
+@require_POST
+@manager_required
+@alerting
+def match_swap(request, event, match_id):
+    match = get_object_or_404(Match.objects.select_related('meeting'), pk=match_id, event=event)
+    if match.meeting is None:
+        raise Http404
+    try:
+        a, b = match_changes.swap(match, _int_or_none(request.POST.get('other')), request.user)
+    except match_changes.ChangeError as exc:
+        messages.error(request, str(exc))
+        url = reverse('events:org_match_edit', args=[event.slug, match.pk])
+        return redirect(url + ('?from=courts' if request.POST.get('from') == 'courts' else ''))
+    messages.success(request, f'Swapped: {a} is now {fmt_time(a.start_time)} on court {a.court}; '
+                               f'{b} is now {fmt_time(b.start_time)} on court {b.court}.')
+    return redirect(_back(request, event, match.meeting))
 
 
 @require_POST

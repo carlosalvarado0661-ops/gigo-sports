@@ -602,10 +602,10 @@ class ScoreAudit(models.Model):
 class Alert(models.Model):
     """A change to someone's match, shown under Updates. Made by services/alerts.py."""
     ICONS = {'moved': 'switch', 'cancelled': 'close', 'removed': 'close', 'lineup': 'user',
-             'new': 'calendar', 'published': 'calendar', 'hidden': 'calendar'}
+             'new': 'calendar', 'published': 'calendar', 'hidden': 'calendar', 'organizer': 'organize'}
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='alerts')
-    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='+')
+    event = models.ForeignKey(Event, null=True, blank=True, on_delete=models.CASCADE, related_name='+')
     match = models.ForeignKey(Match, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
     kind = models.CharField(max_length=12)
     text = models.CharField(max_length=300)

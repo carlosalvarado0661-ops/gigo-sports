@@ -93,3 +93,33 @@ def restore(match, user):
         match.save(update_fields=['slot_index', 'court', 'start_time'])
     ScoreAudit.objects.create(match=match, user=user, action='restored')
     return fits
+
+
+def swap_candidates(match):
+    """Other unplayed matches of the same week that have a time and court."""
+    return (match.meeting.matches.filter(status=Match.SCHEDULED, slot_index__isnull=False, court__isnull=False)
+            .exclude(pk=match.pk).with_names().order_by('slot_index', 'court'))
+
+
+@transaction.atomic
+def swap(match, other_id, user):
+    """Exchange the times and courts of two matches in one step."""
+    match = Match.objects.select_for_update().select_related('meeting').get(pk=match.pk)
+    check_open(match)
+    other = swap_candidates(match).select_for_update().filter(pk=other_id).first()
+    if other is None or match.slot_index is None or match.court is None:
+        raise ChangeError('Choose another unplayed match of the same week. Both need a time and a court.')
+    meeting = match.meeting
+    a, b = (match.slot_index, match.court), (other.slot_index, other.court)
+    try:
+        with scheduling.guard_published(meeting):
+            scheduling.move_match(match, meeting, meeting, *b)
+            scheduling.move_match(other, meeting, meeting, *a)
+            for m in (match, other):
+                m.save(update_fields=['slot_index', 'court', 'start_time', 'was_rescheduled', 'reschedule_note'])
+    except scheduling.ScheduleConflict as exc:
+        raise ChangeError(f'Not swapped, because players can already see this schedule: {exc}.')
+    for m, was, now in ((match, a, b), (other, b, a)):
+        ScoreAudit.objects.create(match=m, user=user, action='swapped', old_value=f'slot {was[0]} court {was[1]}',
+                                  new_value=f'slot {now[0]} court {now[1]}')
+    return match, other

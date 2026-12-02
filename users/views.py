@@ -88,7 +88,7 @@ def register(request):
             with transaction.atomic():
                 new_user = form.save()
                 if organizer:
-                    organizers.ask(new_user, org_form.cleaned_data)
+                    organizers.ask(new_user, org_form.cleaned_data, request.build_absolute_uri(reverse('events:org_requests')))
             login(request, new_user, backend='users.backends.EmailBackend')
             if organizer:
                 messages.success(request, 'Welcome! Your organizer request was sent. You can use the app as a player '

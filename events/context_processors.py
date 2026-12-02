@@ -11,7 +11,8 @@ def nav(request):
         show_organize = (is_organizer(user) or Event.objects.filter(director=user).exists()
                          or EventRole.objects.filter(user=user).exists())
     invites = list(invites_for(user))
-    updates = Alert.objects.filter(user=user, read_at=None).count() if user.is_authenticated else 0
+    unread = list(Alert.objects.filter(user=user, read_at=None).values_list('match_id', flat=True)) if user.is_authenticated else []
+    updates = len(unread)
     return {'current_sport': sports.current(request), 'partner_invites': invites, 'unread_alerts': updates,
-            'my_badge': len(invites) + updates,
+            'my_badge': len(invites) + updates, 'changed_matches': {pk for pk in unread if pk},
             'show_organize': show_organize, 'app_name': 'GIGO Sports'}

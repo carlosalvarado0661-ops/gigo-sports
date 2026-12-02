@@ -123,6 +123,15 @@ DEFAULT_FROM_EMAIL = 'GIGO Sports <no-reply@localhost>'
 # Reset links last one hour.
 PASSWORD_RESET_TIMEOUT = 60 * 60
 
+# A second copy on the same computer (phone_test.py) uses its own cookie names, so logging in
+# there does not log you out here: browsers share cookies between ports of one address.
+_COOKIE_PREFIX = os.environ.get('DJANGO_COOKIE_PREFIX', '')
+SESSION_COOKIE_NAME = f'{_COOKIE_PREFIX}sessionid'
+CSRF_COOKIE_NAME = f'{_COOKIE_PREFIX}csrftoken'
+
+# Who is emailed about new organizer requests (comma-separated). When empty, every active site admin.
+ORGANIZER_REQUEST_EMAILS = [e.strip() for e in os.environ.get('GIGO_ORGANIZER_EMAILS', '').split(',') if e.strip()]
+
 LOGIN_URL = 'users:login'
 LOGIN_REDIRECT_URL = 'events:home'
 LOGOUT_REDIRECT_URL = 'events:public_events'

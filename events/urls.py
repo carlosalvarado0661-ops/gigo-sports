@@ -53,6 +53,7 @@ urlpatterns = [
     path('organize/<slug:slug>/meetings/<int:number>/delete/', org.meeting_delete, name='org_meeting_delete'),
     path('organize/<slug:slug>/meetings/<int:number>/add-match/', org.match_add, name='org_match_add'),
     path('organize/<slug:slug>/matches/<int:match_id>/', org.match_edit, name='org_match_edit'),
+    path('organize/<slug:slug>/matches/<int:match_id>/swap/', org.match_swap, name='org_match_swap'),
     path('organize/<slug:slug>/matches/<int:match_id>/move/', org.match_move, name='org_match_move'),
     path('organize/<slug:slug>/matches/<int:match_id>/cancel/', org.match_cancel, name='org_match_cancel'),
     path('organize/<slug:slug>/matches/<int:match_id>/delete/', org.match_delete, name='org_match_delete'),

@@ -9,15 +9,28 @@
   {% csrf_token %}
   {{ form.non_field_errors }}
   {% if moving %}<input type="hidden" name="to" value="{{ meeting.number }}">{% endif %}
+  {% if request.GET.from == 'courts' %}<input type="hidden" name="from" value="courts">{% endif %}
   <div class="form-grid two">
     {% for f in form %}<p {% if f.name == 'reschedule_note' %}style="grid-column:1/-1"{% endif %}><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{{ f.errors }}</p>{% endfor %}
   </div>
   <div class="btn-row">
     <button class="btn" type="submit">Save</button>
-    <a class="btn ghost" href="{% url 'events:org_meeting' event.slug meeting.number %}#draft">Back</a>
+    <a class="btn ghost" href="{{ back }}">Back</a>
   </div>
 </form>
 {% if not adding and not moving and not match.is_done %}
+  {% if swaps and match.slot_index is not None %}
+  <form method="post" class="form card" action="{% url 'events:org_match_swap' event.slug match.pk %}">{% csrf_token %}
+    {% if request.GET.from == 'courts' %}<input type="hidden" name="from" value="courts">{% endif %}
+    <h3 class="mt0">Swap with another match</h3>
+    <p class="helptext">Both matches trade times and courts in one step. Now: {{ match.start_time|time:"g:i A" }}, Court {{ match.court }}.</p>
+    <p><label for="id_other">Swap with</label><select id="id_other" name="other" required>
+      <option value="">Choose a match</option>
+      {% for o in swaps %}<option value="{{ o.pk }}">{{ o.start_time|time:"g:i A" }} · Court {{ o.court }} · {{ o }}</option>{% endfor %}
+    </select></p>
+    <button class="btn light" type="submit">Swap</button>
+  </form>
+  {% endif %}
   <div class="card"><h3 class="mt0">Another date</h3>
     <a class="btn light" href="{% url 'events:org_match_move' event.slug match.pk %}">Move to another date</a></div>
   {% if can_cancel %}

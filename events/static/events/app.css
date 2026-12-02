@@ -171,6 +171,15 @@ a.card:hover { border-color: var(--blue); }
 p.bad, span.bad, strong.bad { color: var(--bad); }
 p.warn { color: var(--warn); }
 p.ok { color: var(--blue); }
+.chip.new { background: var(--blue); color: #fff; }
+.next-match .chip.new { background: #fff; color: var(--blue); margin-left: 6px; }
+.later ul { list-style: none; margin: 0; padding: 0; }
+.later li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.later li:first-child { border-top: 0; padding-top: 0; }
+.later-when { font-weight: 600; font-variant-numeric: tabular-nums; }
+.later-who { color: var(--muted); flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.later li.is-cancelled .later-when, .later li.is-cancelled .later-who { text-decoration: line-through; }
+.later .text-link { display: inline-block; margin-top: 10px; }
 .alert-strip { display: flex !important; align-items: center; gap: 12px; color: var(--blue-dark); }
 .alert-strip > span { flex: 1; }
 .alert-row { display: flex !important; align-items: flex-start; gap: 14px; }
