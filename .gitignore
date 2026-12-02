@@ -9,3 +9,8 @@ __pycache__/
 references/
 Users_interface_.zip
 media/
+
+# The GIGO Sports logo is private: the artwork and every icon made from it stay out of git
+Navy Bicycle Kick Soccer Silhouette.png
+a_clean_modern_web_ui_mockup_*.png
+events/static/events/icons/

@@ -7,7 +7,9 @@
   <meta name="apple-mobile-web-app-title" content="{{ app_name }}">
   <title>{% block title %}{{ app_name }}{% endblock %} · {{ app_name }}</title>
   <link rel="manifest" href="{% url 'events:manifest' %}">
-  <link rel="icon" type="image/svg+xml" href="{% static 'events/icons/logo.svg' %}">
+  <link rel="icon" href="{% static 'events/icons/favicon.ico' %}" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="{% static 'events/icons/favicon-32.png' %}">
+  <link rel="icon" type="image/png" sizes="192x192" href="{% static 'events/icons/favicon-192.png' %}">
   <link rel="apple-touch-icon" href="{% static 'events/icons/apple-touch-icon.png' %}">
   <link rel="stylesheet" href="{% asset 'events/app.css' %}">
 </head>
@@ -16,7 +18,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="topbar">
   <div class="wrap">
-    <a class="brand" href="{% url 'events:home' %}" aria-label="{{ app_name }} home"><img src="{% static 'events/icons/logo.svg' %}" alt="" width="32" height="32"><b>GIGO <span>Sports</span></b></a>
+    <a class="brand" href="{% url 'events:home' %}" aria-label="{{ app_name }} home"><img src="{% static 'events/icons/logo.png' %}" alt="" width="33" height="40"><b>GIGO <span>Sports</span></b></a>
     {% if current_sport %}<a class="sport-switch" href="{% url 'events:sports' %}" aria-label="{{ current_sport.name }}. Change sport">{{ current_sport.name }}{% icon 'switch' %}</a>{% endif %}
     <nav class="topnav" aria-label="Main">
       <a href="{% if current_sport %}{% url 'events:sport_home' current_sport.slug %}{% else %}{% url 'events:home' %}{% endif %}" {% if url_name == 'sport_home' %}class="on" aria-current="page"{% endif %}>Home</a>

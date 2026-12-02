@@ -38,6 +38,10 @@ environment at `.\djangovenv`.
 **Start from an empty database:** stop the server, delete the file, then migrate:
 `Remove-Item .\db.sqlite3`, then `.\djangovenv\Scripts\python.exe manage.py migrate`.
 
+**Logo files are not in git.** `events/static/events/icons/` (the logo, the browser-tab and
+home-screen icons) is kept out on purpose, so a fresh copy shows no logo until that folder is
+copied in from a trusted place.
+
 **Try it on a phone (optional):**
 
 ```powershell
