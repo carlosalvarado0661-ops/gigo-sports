@@ -4,7 +4,8 @@
 <div class="narrow">
   <header class="page-head">
     <h1>Join {{ event.name }}</h1>
-    <p>{{ event.venue }} · {{ event.start_date|date:"D, M j" }}</p>
+    <p>{{ event.venue }}{% if event.city %}, {{ event.city.label }}{% endif %} · {{ event.start_date|date:"D, M j" }}</p>
+    <p>Hosted by <a href="{{ event.host_club.get_absolute_url }}">{{ event.host_club.name }}</a></p>
   </header>
 
   {% if existing %}
@@ -29,8 +30,8 @@
         <div>{{ form.division.errors }}
         {% for d in available %}
           <label class="option">
-            <input type="radio" name="division" value="{{ d.pk }}" data-format="{{ d.format }}" {% if form.division.value|stringformat:"s" == d.pk|stringformat:"s" %}checked{% endif %} required>
-            <span><strong>{{ d.name }}</strong><small>{% if d.is_scramble %}Scramble{% else %}Fixed doubles{% endif %} · <span class="spots">{{ d.spots_label }}</span></small></span>
+            <input type="radio" name="division" value="{{ d.pk }}" data-format="{{ d.format }}" {% if d.eligibility_note %}data-rules="{{ d.eligibility_note }}"{% endif %} {% if form.division.value|stringformat:"s" == d.pk|stringformat:"s" %}checked{% endif %} required>
+            <span><strong>{{ d.name }}</strong><small>{% if d.is_scramble %}Scramble{% else %}Fixed doubles{% endif %} · <span class="spots">{{ d.spots_label }}</span></small>{% if d.eligibility_note %}<small>Who may enter: {{ d.eligibility_note }}</small>{% endif %}</span>
           </label>
         {% endfor %}</div>
       </fieldset>
@@ -39,6 +40,15 @@
     <div id="partner-fields" {% if not preselected %}class="hide"{% endif %}>
       <div class="field"><label for="{{ form.partner.id_for_label }}">{{ form.partner.label }}</label>{{ form.partner }}{{ form.partner.errors }}<span class="helptext">{{ form.partner.help_text }}</span></div>
       <div class="field"><label for="{{ form.team_name.id_for_label }}">{{ form.team_name.label }}</label>{{ form.team_name }}</div>
+    </div>
+    {% endif %}
+    {% if preselected.eligibility_note or not preselected and rules_needed %}
+    <div class="eligibility" data-eligibility {% if not preselected %}data-pick{% endif %}>
+      <p><strong>Who may enter</strong><br><span data-rules-text>{% if preselected %}{{ preselected.eligibility_note }}{% else %}See the division you choose above.{% endif %}</span></p>
+      <label><input type="checkbox" name="confirm" {% if form.confirm.value %}checked{% endif %} {% if preselected %}required{% endif %}>
+        <span>{% if not preselected %}I confirm I meet the entry rules of the division I chose (for doubles: our team meets them).{% elif preselected.is_scramble %}I confirm I meet these entry rules.{% else %}I confirm our team meets these entry rules.{% endif %}</span></label>
+      {% if preselected and not preselected.is_scramble %}<p class="helptext" style="margin:6px 0 0">If your partner has an account, they confirm for themselves when they accept.</p>{% endif %}
+      {{ form.confirm.errors }}
     </div>
     {% endif %}
     {% include "events/partials/ranking_rules.html" %}

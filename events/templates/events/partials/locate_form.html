@@ -1,0 +1,5 @@
+{% load pb %}{# "Use my location": hidden until JavaScript runs; the browser asks only after the tap. #}
+<form method="post" action="{% url 'events:area_locate' %}" data-locate data-area-label="{{ area.label }}" data-choose="{% url 'events:area' %}?unavailable=1&amp;next={{ next|urlencode }}" hidden>
+  {% csrf_token %}<input type="hidden" name="lat"><input type="hidden" name="lng"><input type="hidden" name="next" value="{{ next }}">
+  <button type="button" class="btn small light" data-locate-btn data-busy="Finding your city…">{% icon 'locate' %}Use my location</button>
+</form>

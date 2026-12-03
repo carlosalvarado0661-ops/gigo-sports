@@ -100,13 +100,16 @@ def meeting_byes(user, meeting):
     return times
 
 
-def live_events(request, sport):
+def live_events(request, sport, area=None):
+    """Live events: public ones in the visitor's area, and the visitor's own anywhere."""
     from ..permissions import can_view
     out = []
     for event in (Event.objects.filter(sport=sport, status=Event.STATUS_LIVE).order_by('start_date')
-                  .prefetch_related('meetings', 'divisions')):
-        if not event.is_live_now or not can_view(request, event) or (event.visibility != Event.VIS_PUBLIC
-                                            and not _is_in(request.user, event)):
+                  .select_related('host_club', 'city').prefetch_related('meetings', 'divisions')):
+        if not event.is_live_now or not can_view(request, event):
+            continue
+        public_here = event.visibility == Event.VIS_PUBLIC and (area is None or area.is_all or event.city_id == area.city.pk)
+        if not public_here and not _is_in(request.user, event):
             continue
         meeting = focus_meeting([m for m in event.meetings.all() if m.is_published])
         is_today = bool(meeting and meeting.date == today())
@@ -128,11 +131,14 @@ def _is_in(user, event):
     return can_keep_score(user, event) or is_participant(user, event)
 
 
-def open_for_registration(sport):
-    """Public events taking registrations, earliest first."""
+def open_for_registration(sport, area=None):
+    """Public events taking registrations, earliest first; only those whose venue is in ``area`` when given."""
     qs = (Event.objects.filter(sport=sport, visibility=Event.VIS_PUBLIC, registration_status=Event.REG_OPEN,
                                status__in=[Event.STATUS_UPCOMING, Event.STATUS_LIVE])
-          .order_by('start_date', 'name').select_related('sport').prefetch_related(Prefetch('divisions', queryset=Division.objects.with_spots()), 'meetings'))
+          .order_by('start_date', 'name').select_related('sport', 'host_club', 'city')
+          .prefetch_related(Prefetch('divisions', queryset=Division.objects.with_spots()), 'meetings'))
+    if area is not None:
+        qs = area.filter(qs)
     return [event for event in qs if event.is_registration_open]      # not those whose last day has passed
 
 

@@ -1,0 +1,34 @@
+{% extends "events/base.html" %}
+{% load pb %}
+{% block title %}Choose your city{% endblock %}
+{% block content %}
+<div class="narrow">
+  <header class="page-head">
+    <h1>Choose your city</h1>
+    <p>Now showing: {{ area.label }}. Only your choice is saved on this device.</p>
+  </header>
+  {% if outside %}
+  <div class="card warn" role="status"><strong>GIGO Sports isn’t in your area yet.</strong> Choose a city below, or browse all public events.</div>
+  {% elif unavailable %}
+  <div class="card warn" role="status">We couldn’t get your location, so nothing changed. Choose your city below.</div>
+  {% endif %}
+  <form method="post" class="card">
+    {% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
+    <h2 class="mt0">Choose a city</h2>
+    <ul class="city-list">
+      {% for c in cities %}
+      <li><button class="btn {% if area.city.pk == c.pk %}{% else %}light{% endif %} block" name="area" value="{{ c.slug }}" {% if area.city.pk == c.pk %}aria-current="true"{% endif %}>
+        <span>{{ c.label }}</span><span>{{ c.listed }} event{{ c.listed|pluralize }}</span></button></li>
+      {% endfor %}
+      <li><button class="btn {% if area.is_all %}{% else %}light{% endif %} block" name="area" value="all" {% if area.is_all %}aria-current="true"{% endif %}><span>Browse all public events</span></button></li>
+    </ul>
+  </form>
+  <div class="card">
+    <h2 class="mt0">Or use where you are</h2>
+    <p class="muted">Your browser asks first. Your location is used once to pick the nearest city and is not stored.</p>
+    {% include "events/partials/locate_form.html" %}
+    <p class="area-msg" data-locate-msg role="status" aria-live="polite" hidden></p>
+  </div>
+  <p style="text-align:center">Know the club? <a class="text-link" href="{% url 'events:clubs' %}">Find a club</a></p>
+</div>
+{% endblock %}

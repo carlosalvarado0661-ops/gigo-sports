@@ -1,0 +1,10 @@
+<div class="card flat empty-state">
+  <p>{{ what }}{% if not area.is_all %} near {{ area.city.label }}{% endif %} right now.</p>
+  {% if not area.is_all %}
+  <form method="post" action="{% url 'events:area' %}" class="btn-row" style="justify-content:center">
+    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <a class="btn light" href="{% url 'events:area' %}?next={{ request.get_full_path|urlencode }}">Choose a city</a>
+    <button class="btn light" name="area" value="all">Browse all public events</button>
+  </form>
+  {% endif %}
+</div>

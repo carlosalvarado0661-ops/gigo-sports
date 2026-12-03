@@ -3,7 +3,7 @@ from datetime import time, timedelta
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
-from events.models import Division, Event, EventRole, Meeting, MeetingPlan
+from events.models import City, Club, ClubRole, Division, Event, EventRole, Meeting, MeetingPlan
 from events.services import registration, scheduling
 from users.models import Player
 
@@ -15,6 +15,8 @@ def make_user(key, name=None, organizer=False):
     email = f'{key}@test.example'
     u = User.objects.create_user(username=email, email=email, password=PASSWORD)
     Player.objects.create(user=u, display_name=name or key.title(), is_organizer=organizer)
+    if organizer:      # an approved organizer creates events for the pilot club
+        ClubRole.objects.create(club=Club.default(), user=u, role=ClubRole.ORGANIZER)
     return u
 
 
@@ -22,7 +24,18 @@ def make_event(director, **kw):
     defaults = dict(name='Test League', kind=Event.KIND_LEAGUE, venue='Test Courts', start_date=timezone.localdate() + timedelta(days=30),
                     status=Event.STATUS_UPCOMING, registration_status=Event.REG_OPEN)
     defaults.update(kw)
+    defaults.setdefault('city', City.pilot())
     return Event.objects.create(director=director, **defaults)
+
+
+def make_city(name, state='TX', lat='32.776700', lng='-96.797000'):
+    from django.utils.text import slugify
+    return City.objects.create(name=name, state=state, slug=slugify(f'{name}-{state}'), latitude=lat, longitude=lng)
+
+
+def make_club(name, city, **kw):
+    from django.utils.text import slugify
+    return Club.objects.create(name=name, slug=slugify(name), city=city, **kw)
 
 
 def make_division(event, fmt=Division.FIXED, capacity=8, **kw):

@@ -1,5 +1,8 @@
 """Who may create events: people ask, a site admin decides. No Django Admin needed.
 
+Approval makes the person an organizer of the pilot club (Waco Regional). Club
+directors are appointed with ``manage.py club_role``; this page never changes them.
+
 Paid subscriptions are not part of the pilot. If they arrive, ``grant`` and
 ``remove`` are the two places they would call.
 """
@@ -13,7 +16,7 @@ from django.utils import timezone
 
 from users.models import OrganizerRequest, Player, display_name_for, player_for
 
-from ..models import Alert
+from ..models import Alert, Club, ClubRole
 
 log = logging.getLogger(__name__)
 
@@ -80,6 +83,7 @@ def grant(user):
     player = player_for(user)
     player.is_organizer = True
     player.save(update_fields=['is_organizer'])
+    ClubRole.objects.get_or_create(club=Club.default(), user=user, defaults={'role': ClubRole.ORGANIZER})
 
 
 @transaction.atomic
@@ -120,5 +124,6 @@ def remove(user_id):
         raise OrganizerError('That person is not an organizer.')
     player.is_organizer = False
     player.save(update_fields=['is_organizer'])
+    ClubRole.objects.filter(user_id=user_id, role=ClubRole.ORGANIZER).delete()
     _tell(player.user, 'You can no longer create new events. The events you already run stay yours.')
     return player

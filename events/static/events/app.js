@@ -48,6 +48,14 @@
       if (checked && partnerBox) {
         partnerBox.classList.toggle('hide', checked.getAttribute('data-format') !== 'fixed');
       }
+      // Entry rules: show the chosen division's rules; the server checks the box either way
+      var rules = joinForm.querySelector('[data-eligibility][data-pick]');
+      if (rules) {
+        var text = checked && checked.getAttribute('data-rules');
+        rules.classList.toggle('hide', !text);
+        rules.querySelector('input[name=confirm]').required = !!text;
+        if (text) { rules.querySelector('[data-rules-text]').textContent = text; }
+      }
     };
     joinForm.addEventListener('change', sync);
     sync();
@@ -209,6 +217,35 @@
     ties.addEventListener('change', update);
     update();
   }
+
+  // "Use my location": the browser asks only after the tap. Coordinates are rounded and sent once in a
+  // POST body; the server answers with the nearest city we serve. Any failure keeps the current area.
+  document.querySelectorAll('form[data-locate]').forEach(function (form) {
+    var btn = form.querySelector('[data-locate-btn]');
+    var msg = form.parentElement.querySelector('[data-locate-msg]');
+    var label = btn.innerHTML;
+    form.hidden = false;
+    function fail() {
+      btn.disabled = false; btn.innerHTML = label;
+      if (!msg) { return; }
+      var link = document.createElement('a');
+      link.href = form.getAttribute('data-choose'); link.textContent = 'Choose your city';
+      msg.textContent = 'We couldn’t get your location, so you’re still seeing ' +
+        form.getAttribute('data-area-label').replace(/^Near /, 'events near ').replace(/^All public events$/, 'all public events') + '. ';
+      msg.appendChild(link);
+      msg.hidden = false;
+    }
+    btn.addEventListener('click', function () {
+      if (msg) { msg.hidden = true; }
+      if (!('geolocation' in navigator) || window.isSecureContext === false) { fail(); return; }
+      btn.disabled = true; btn.textContent = btn.getAttribute('data-busy');
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        form.elements.lat.value = pos.coords.latitude.toFixed(2);
+        form.elements.lng.value = pos.coords.longitude.toFixed(2);
+        form.submit();
+      }, fail, { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
+    });
+  });
 
   // Keep closed date sections closed (live pages reload themselves)
   document.querySelectorAll('details.day').forEach(function (d) {

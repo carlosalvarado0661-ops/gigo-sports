@@ -4,7 +4,7 @@ from django.db.models import Q
 from competition.standings import CRITERIA, DEFAULT_TIEBREAKERS, REPEATS
 from users.models import OrganizerRequest
 
-from .models import Division, Entry, Event, EventRole, Match, Meeting, MeetingPlan, Sport
+from .models import City, Club, Division, Entry, Event, EventRole, Match, Meeting, MeetingPlan, Sport
 
 DATE = forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d')
 TIME = forms.TimeInput(attrs={'type': 'time'}, format='%H:%M')
@@ -22,20 +22,41 @@ class OrganizerRequestForm(forms.ModelForm):
 class EventForm(forms.ModelForm):
     class Meta:
         model = Event
-        fields = ['sport', 'name', 'kind', 'venue', 'address', 'start_date', 'end_date', 'description',
-                  'visibility', 'status', 'registration_status', 'player_scoring', 'forfeit_points',
+        fields = ['sport', 'name', 'kind', 'host_club', 'venue', 'address', 'city', 'start_date', 'end_date',
+                  'description', 'visibility', 'status', 'registration_status', 'player_scoring', 'forfeit_points',
                   'ranking_basis']
         widgets = {'start_date': DATE, 'end_date': DATE, 'description': forms.Textarea(attrs={'rows': 3})}
         labels = {'registration_status': 'Registration', 'status': 'Event status',
-                  'ranking_basis': 'Primary ranking method',
+                  'ranking_basis': 'Primary ranking method', 'venue': 'Venue (where it is played)',
                   'player_scoring': 'Players may enter scores for their own matches'}
         help_texts = {'address': 'Street, city and state, so map directions work.',
                       'ranking_basis': 'Win-loss record uses win percentage, so it stays fair when some play more matches than others.'}
 
     TIEBREAKS = [f'tiebreak_{i}' for i in range(1, 5)]
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, clubs=None, **kwargs):
+        """``clubs``: the clubs the creator may host for. The host club cannot change after creation."""
         super().__init__(*args, **kwargs)
+        host = self.fields['host_club']
+        host.empty_label = None
+        if self.instance.pk:
+            host.queryset = Club.objects.filter(pk=self.instance.host_club_id)
+            host.disabled = True
+            host.help_text = 'The host club cannot be changed after the event is created.'
+        else:
+            host.queryset = clubs if clubs is not None else Club.objects.none()
+            first = host.queryset.first()
+            if first and not self.is_bound:      # most events are played at the club's own courts
+                self.initial.setdefault('host_club', first.pk)
+                self.initial.setdefault('venue', first.name)
+                self.initial.setdefault('address', first.address)
+                self.initial.setdefault('city', first.city_id)
+        city = self.fields['city']
+        city.required = True
+        city.queryset = City.objects.filter(Q(is_active=True) | Q(pk=self.instance.city_id))
+        city.empty_label = 'Choose the venue’s city'
+        if self.instance.pk and not self.instance.city_id:
+            city.help_text = 'Needs review: choose the city where this event is played so nearby players can find it.'
         offered = Sport.objects.filter(Q(is_active=True) | Q(pk=self.instance.sport_id))
         self.fields['sport'].queryset = offered
         self.fields['sport'].empty_label = None
@@ -102,7 +123,7 @@ class EventForm(forms.ModelForm):
 class DivisionForm(forms.ModelForm):
     class Meta:
         model = Division
-        fields = ['level', 'category', 'format', 'capacity', 'playoff_size']
+        fields = ['level', 'category', 'format', 'capacity', 'playoff_size', 'eligibility_note']
         labels = {'capacity': 'Capacity (teams for fixed doubles, players for a scramble)',
                   'playoff_size': 'Finish with'}
 
@@ -288,6 +309,7 @@ class JoinForm(forms.Form):
     partner = forms.CharField(required=False, max_length=120, label='Partner’s name or email',
                               help_text='Use their email if they have an account, and they will be asked to accept. Otherwise enter their name.')
     team_name = forms.CharField(required=False, max_length=80, label='Team name (optional)')
+    confirm = forms.BooleanField(required=False)      # needed only when the division states who may enter
 
     def __init__(self, *args, divisions=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -300,6 +322,8 @@ class JoinForm(forms.Form):
         d = data.get('division')
         if d and not d.is_scramble and not (data.get('partner') or '').strip():
             self.add_error('partner', 'Fixed doubles needs a partner.')
+        if d and d.eligibility_note and not data.get('confirm'):
+            self.add_error('confirm', 'Tick the box to confirm you meet the entry rules.')
         return data
 
 

@@ -10,6 +10,7 @@ Protection against duplicates and overbooking is layered:
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.utils import timezone
 
 from ..models import Division, Entry
 from .lineups import refresh_entry_lineups
@@ -61,10 +62,12 @@ def clean_team_name(text):
     return text
 
 
-def register(user, division, partner='', team_name='', by_staff=False):
+def register(user, division, partner='', team_name='', by_staff=False, confirmed=False):
     """Register ``user`` in ``division``. Returns (entry, created).
 
     Re-submitting returns the existing entry instead of creating a second one.
+    When the division states who may enter, the player must confirm it themselves
+    (``confirmed``); the time they did is kept. Staff registrations record none.
     """
     event = division.event
     team_name = clean_team_name(team_name)
@@ -77,6 +80,9 @@ def register(user, division, partner='', team_name='', by_staff=False):
             existing = find_entry_for(user, division)
             if existing:
                 return existing, False
+            if division.eligibility_note and not by_staff and not confirmed:
+                raise RegistrationError(f'Please confirm you meet the entry rules for {division.name}: '
+                                        f'{division.eligibility_note}')
 
             partner_user, partner_name = (None, '')
             if not division.is_scramble:
@@ -95,7 +101,9 @@ def register(user, division, partner='', team_name='', by_staff=False):
             entry = Entry.objects.create(division=division, player1=user, player2=partner_user,
                                          player2_name=partner_name, team_name=team_name, spot=free,
                                          partner_status=(Entry.PENDING if partner_user and not by_staff
-                                                         else Entry.CONFIRMED))
+                                                         else Entry.CONFIRMED),
+                                         player1_confirmed_at=(timezone.now() if confirmed and not by_staff
+                                                               and division.eligibility_note else None))
             release_invites(user, division)
             if partner_user and by_staff:
                 release_invites(partner_user, division)

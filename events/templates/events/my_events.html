@@ -12,4 +12,12 @@
     <a class="btn join" href="{% url 'events:home' %}#open-h">Find an event</a>
   </div>
 {% endif %}{% endfor %}
+{% if follows %}
+<section aria-labelledby="clubs-h">
+  <div class="section-head"><h2 id="clubs-h">Your clubs</h2><a href="{% url 'events:clubs' %}">Find a club</a></div>
+  {% for f in follows %}
+  <a class="card" href="{{ f.club.get_absolute_url }}"><div class="event-row"><div><h3>{{ f.club.name }}</h3><span class="meta">{{ f.club.city.label }}</span></div>{% if f.is_home %}<span class="chip ok">Home club</span>{% endif %}</div></a>
+  {% endfor %}
+</section>
+{% endif %}
 {% endblock %}

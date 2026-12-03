@@ -1,6 +1,7 @@
 <header class="page-head">
   <h1>{{ event.name }}</h1>
-  <p>{{ event.venue }} · {{ event.start_date|date:"M j" }}{% if event.end_date and event.end_date != event.start_date %}–{{ event.end_date|date:"M j" }}{% endif %}</p>
+  <p>{{ event.venue }}{% if event.city %}, {{ event.city.label }}{% endif %} · {{ event.start_date|date:"M j" }}{% if event.end_date and event.end_date != event.start_date %}–{{ event.end_date|date:"M j" }}{% endif %}</p>
+  <p>Hosted by <a href="{{ event.host_club.get_absolute_url }}">{{ event.host_club.name }}</a></p>
 </header>
 <nav class="steps" aria-label="{{ event.name }}">
   <a href="{{ event.get_absolute_url }}" {% if tab == 'overview' %}class="on" aria-current="page"{% endif %}>Overview</a>

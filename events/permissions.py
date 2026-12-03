@@ -1,31 +1,52 @@
-"""Event-scoped roles. Every view calls these; templates only mirror them."""
+"""Event-scoped roles. Every view calls these; templates only mirror them.
+
+Who manages an event: its director, its co-admins, the host club's directors and
+site admins. Scorekeepers keep score. Club organizers manage only the events they
+direct or hold a role in. Players, followers and code holders only view.
+"""
 from functools import wraps
 
 from django.contrib.auth.views import redirect_to_login
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 
-from .models import Entry, Event, EventRole, Match
+from .models import Club, ClubRole, Entry, Event, EventRole, Match
 
 SESSION_KEY = 'invited_events'
 
 
 def is_organizer(user):
+    """May create events: a site admin, or staff (director or organizer) of at least one club."""
     if not user.is_authenticated:
         return False
-    if user.is_superuser:
-        return True
-    player = getattr(user, 'player', None)
-    return bool(player and player.is_organizer)
+    return user.is_superuser or ClubRole.objects.filter(user=user, club__is_active=True).exists()
+
+
+def organizer_clubs(user):
+    """The clubs this person may create events for."""
+    if not user.is_authenticated:
+        return Club.objects.none()
+    clubs = Club.objects.filter(is_active=True).select_related('city')
+    return clubs if user.is_superuser else clubs.filter(staff__user=user).distinct()
+
+
+def directed_clubs(user):
+    """Clubs whose every event this person manages."""
+    if not user.is_authenticated:
+        return Club.objects.none()
+    return Club.objects.filter(staff__user=user, staff__role=ClubRole.DIRECTOR)
 
 
 def roles_for(user, event):
+    """Roles on one event. A club director is director of every event the club hosts; a club
+    organizer gets nothing here beyond the events they direct or hold an event role in.
+    Following a club, holding a join code or playing never adds a role."""
     if not user.is_authenticated:
         return set()
     roles = set(EventRole.objects.filter(event=event, user=user).values_list('role', flat=True))
-    if event.director_id == user.pk:
+    if event.director_id == user.pk or user.is_superuser:
         roles.add('director')
-    if user.is_superuser:
+    elif ClubRole.objects.filter(club_id=event.host_club_id, user=user, role=ClubRole.DIRECTOR).exists():
         roles.add('director')
     return roles
 
@@ -36,7 +57,7 @@ def can_manage(user, event):
 
 
 def can_change_staff(user, event):
-    """Only the director (or a site admin) decides who else has access."""
+    """Only the director, the host club's director, or a site admin decides who else has access."""
     return 'director' in roles_for(user, event)
 
 
@@ -115,7 +136,7 @@ def can_submit_score(user, match, roles=None):
 
 
 def get_viewable_event(request, slug):
-    event = get_object_or_404(Event.objects.select_related('sport').prefetch_related('meetings'), slug=slug)
+    event = get_object_or_404(Event.objects.select_related('sport', 'host_club', 'city').prefetch_related('meetings'), slug=slug)
     if not can_view(request, event):
         raise Http404('Event not found')
     request.current_sport = event.sport

@@ -25,6 +25,8 @@ RESET_WINDOW = timedelta(hours=1)
 RESET_PER_EMAIL = 3
 RESET_PER_ADDRESS = 20
 KEEP = timedelta(days=1)
+CODE_WINDOW = timedelta(minutes=15)
+CODE_PER_ADDRESS = 20           # wrong event join codes from one address
 
 
 def _hash(value):
@@ -82,3 +84,12 @@ def allow_reset(request, email):
 def forget_account(user):
     """After a successful reset the owner can log in at once."""
     Attempt.objects.filter(Q(email=_hash(user.email)), kind=Attempt.LOGIN).delete()
+
+
+def code_blocked(request):
+    """Too many wrong join codes from this address lately (codes are guessable only by trying)."""
+    return _since(Attempt.CODE, CODE_WINDOW).filter(address=_hash(_address(request))).count() >= CODE_PER_ADDRESS
+
+
+def count_bad_code(request):
+    _record(Attempt.CODE, '', request)

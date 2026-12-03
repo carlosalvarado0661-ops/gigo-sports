@@ -3,6 +3,8 @@
 {% block content %}
 <h1>{{ current_sport.name }} events</h1>
 <p class="muted">Public leagues and tournaments. Tap any event to follow schedules, scores and standings — no account needed.</p>
+{% include "events/partials/area_bar.html" %}
+{% if user.is_authenticated %}<p class="muted">Your own events are always listed, wherever they are played.</p>{% endif %}
 <h2>Live now</h2>
 {% include "events/partials/event_days.html" with groups=live key="live" %}{% if not live %}<p class="muted">Nothing in play right now.</p>{% endif %}
 <h2>Upcoming</h2>

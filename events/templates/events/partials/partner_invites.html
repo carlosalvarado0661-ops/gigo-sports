@@ -1,10 +1,18 @@
 {% load pb %}{% for e in partner_invites %}{% if not only_event or e.division.event_id == only_event.pk %}
 <div class="card callout">
   <p><strong>{{ e.player1|display }} wants you as a doubles partner</strong><br><span class="meta">{{ e.division.event.name }} · {{ e.division.name }}</span></p>
-  <form method="post" action="{% url 'events:partner_respond' e.pk %}" class="btn-row">
+  <form method="post" action="{% url 'events:partner_respond' e.pk %}">
     {% csrf_token %}
-    <button class="btn" name="answer" value="accept">Accept</button>
-    <button class="btn light" name="answer" value="decline">Decline</button>
+    {% if e.division.eligibility_note %}
+    <div class="eligibility">
+      <p><strong>Who may enter</strong><br>{{ e.division.eligibility_note }}</p>
+      <label><input type="checkbox" name="confirm" required><span>I confirm our team meets these entry rules.</span></label>
+    </div>
+    {% endif %}
+    <div class="btn-row">
+      <button class="btn" name="answer" value="accept">Accept</button>
+      <button class="btn light" name="answer" value="decline" formnovalidate>Decline</button>
+    </div>
   </form>
 </div>
 {% endif %}{% endfor %}

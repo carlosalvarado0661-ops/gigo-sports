@@ -146,10 +146,12 @@ def substitute(entry, slot, text, user):
         return new
     if preview['slot'] == 'player1':
         entry.player1 = preview['user']
+        entry.player1_confirmed_at = None          # staff made the change; the new player has not confirmed
     else:
         entry.player2 = preview['user']
         entry.player2_name = '' if preview['user'] else preview['name']
         entry.partner_status = Entry.CONFIRMED
+        entry.player2_confirmed_at = None
     entry.save()
     for m in future_matches(entry):   # re-read so lineups use the updated entry
         snapshot_lineup(m)

@@ -1,0 +1,48 @@
+{% extends "events/base.html" %}
+{% load pb %}
+{% block title %}{{ club.name }}{% endblock %}
+{% block content %}
+<div class="club-head">
+  <header class="page-head">
+    <p class="kicker">Club</p>
+    <h1>{{ club.name }}</h1>
+    <p>{{ club.city.label }}{% if club.address %} · {{ club.address }}{% endif %}</p>
+    {% if club.about %}<p>{{ club.about|linebreaksbr }}</p>{% endif %}
+    <div style="margin-top:14px">
+    {% if user.is_authenticated %}
+      <form method="post" action="{% url 'events:club_follow' club.slug %}" class="btn-row">
+        {% csrf_token %}
+        {% if follow %}
+          <span class="chip ok">{% if follow.is_home %}Your home club{% else %}Following{% endif %}</span>
+          {% if follow.is_home %}<button class="btn small light" name="action" value="unhome">Not my home club</button>
+          {% else %}<button class="btn small light" name="action" value="home">Make this my home club</button>{% endif %}
+          <button class="btn small ghost" name="action" value="unfollow">Unfollow</button>
+        {% else %}
+          <button class="btn small" name="action" value="follow">Follow</button>
+          <button class="btn small light" name="action" value="home">Make this my home club</button>
+        {% endif %}
+      </form>
+      <p class="helptext">Following keeps this club handy. It does not register you for anything.</p>
+    {% else %}
+      <a class="btn small light" href="{% url 'users:login' %}?next={{ request.path|urlencode }}">Log in to follow</a>
+    {% endif %}
+    </div>
+  </header>
+  <figure style="margin:0;text-align:center">
+    <img class="club-qr" src="{% url 'events:club_qr' club.slug %}" width="132" height="132" alt="QR code that opens this club page">
+    <figcaption class="meta">Scan to open this page</figcaption>
+  </figure>
+</div>
+
+<section aria-labelledby="club-events-h">
+  <div class="section-head"><h2 id="club-events-h">Events hosted by {{ club.name }}</h2></div>
+  {% include "events/partials/event_days.html" with groups=groups key="club" %}
+  {% if not groups %}<div class="card flat empty-state">No public events are scheduled right now.</div>{% endif %}
+  <p class="muted">Includes events this club hosts at other venues. Private events are not listed here.</p>
+</section>
+
+<section class="card">
+  <h2 class="mt0">Share this club</h2>
+  <div class="copyfield"><input id="club-link" type="text" value="{{ club_url }}" readonly aria-label="Club link"><button class="btn light" type="button" data-copy="club-link" data-share data-title="{{ club.name }}">Copy</button></div>
+</section>
+{% endblock %}

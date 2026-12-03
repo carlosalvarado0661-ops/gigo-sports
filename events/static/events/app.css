@@ -291,6 +291,31 @@ section.first > .section-head { margin-top: 0; }
 .ec-head h4 a:hover { color: var(--blue); }
 .ec-head .chip { vertical-align: 2px; letter-spacing: 0; }
 .ec-venue { margin: 2px 0 0; color: var(--muted); font-size: .9375rem; overflow-wrap: anywhere; }
+.ec-time { color: var(--ink); font-weight: 600; }
+.ec-host { display: flex; align-items: center; gap: 6px; margin: 2px 0 0; color: var(--muted); font-size: .9375rem; }
+.ec-host .icon { width: 16px; height: 16px; flex: none; vertical-align: 0; }
+.ec-host a { font-weight: 500; text-decoration: none; padding: 4px 0; }
+.ec-host a:hover { text-decoration: underline; }
+.ec-head .live-btn { margin-top: 10px; }
+/* Where you are browsing: a city, or every public event */
+.area-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 20px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.area-now { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; margin-right: auto; }
+.area-now .icon { color: var(--blue); width: 20px; height: 20px; vertical-align: 0; }
+.area-bar a:not(.btn) { font-weight: 500; text-decoration: none; padding: 8px 0; }
+.area-bar form { display: inline; margin: 0; }
+.area-bar .btn .icon { width: 18px; height: 18px; }
+.as-link { background: none; border: 0; color: var(--blue); font: inherit; font-weight: 500; padding: 8px 0; min-height: var(--tap); cursor: pointer; }
+.as-link:hover { text-decoration: underline; }
+.area-msg { flex-basis: 100%; margin: 0; color: var(--warn); }
+.area-msg a { color: inherit; font-weight: 600; }
+.city-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.city-list button { width: 100%; justify-content: space-between; }
+.club-head { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; justify-content: space-between; }
+.club-qr { width: 132px; height: 132px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff; }
+.eligibility { padding: 14px 16px; border: 1px solid var(--warn-line); background: var(--warn-soft); border-radius: var(--radius-sm); margin: 0 0 16px; }
+.eligibility p { margin: 0 0 8px; }
+.eligibility label { display: flex; gap: 10px; align-items: flex-start; font-weight: 500; min-height: var(--tap); }
+.eligibility input { width: 22px; height: 22px; flex: none; margin-top: 1px; }
 .ec-div { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }
 .ec-div strong { display: block; line-height: 1.35; }
 .ec-format { color: var(--muted); font-size: .9375rem; margin-right: 8px; vertical-align: middle; }

@@ -1,8 +1,10 @@
 """What an event listing card shows.
 
 An event can hold many divisions and many matches, so a card never shows a
-match time: only the event's date and whether its schedule is published. The
-real times, courts and opponents are on the event's Schedule and My schedule.
+match time: only the event's date, the start time of that day's published session, and
+whether its schedule is published. The real times, courts and opponents are on
+the event's Schedule and My schedule. A card also names the host club and the
+venue with its city: a club can host an event at another facility.
 """
 from itertools import groupby
 
@@ -48,8 +50,12 @@ def build(events, user, day=None):
             action = 'mine' if d.pk in joined else 'join' if is_open and d.spots_remaining else 'full' if is_open else 'closed'
             divisions.append({'d': d, 'action': action, 'level': d.availability if is_open else 'closed',
                               'label': d.spots_label if is_open else d.joined_label})
+        listed = listing_date(event, day)
+        session = next((m for m in sorted(event.meetings.all(), key=lambda m: m.start_time)
+                        if m.date == listed and m.is_published), None)      # drafts stay private
         out.append({'event': event, 'divisions': divisions, 'is_open': is_open, 'schedule': state,
-                    'schedule_label': label, 'date': listing_date(event, day)})
+                    'schedule_label': label, 'date': listed, 'starts': session.start_time if session else None,
+                    'live': event.is_live_now})
     return out
 
 

@@ -135,3 +135,6 @@ ORGANIZER_REQUEST_EMAILS = [e.strip() for e in os.environ.get('GIGO_ORGANIZER_EM
 LOGIN_URL = 'users:login'
 LOGIN_REDIRECT_URL = 'events:home'
 LOGOUT_REDIRECT_URL = 'events:public_events'
+
+# Discover shows events near this city until a visitor picks another one (slug of an events.City).
+GIGO_DEFAULT_CITY = os.environ.get('GIGO_DEFAULT_CITY', 'waco-tx')

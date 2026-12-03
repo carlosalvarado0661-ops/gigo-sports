@@ -12,11 +12,12 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from users import throttle
 from users.views import safe_next
 
-from . import sports
+from . import areas, sports
 from .forms import JoinForm, ScoreForm
-from .models import Alert, Division, Entry, Event, Match, Meeting, Sport
+from .models import Alert, ClubFollow, Division, Entry, Event, Match, Meeting, Sport
 from .permissions import (can_keep_score, is_organizer, can_manage, can_submit_score, can_view, can_view_match, get_viewable_event,
                           grant_invite, roles_for)
 from .services import alerts, cards, partners, players, playoffs, registration, scheduling, scoring
@@ -46,10 +47,12 @@ def sport_picker(request):
 def sport_home(request, slug):
     sport = get_object_or_404(Sport, slug=slug, is_active=True)
     request.current_sport = sport
+    area = areas.current(request)
     response = render(request, 'events/home.html', {
-        'live': players.live_events(request, sport),
-        'open_groups': cards.by_date(cards.build(players.open_for_registration(sport), request.user)),
-        'mine': players.my_events(request.user, sport) if request.user.is_authenticated else [],
+        'area': area,
+        'live': players.live_events(request, sport, area),
+        'open_groups': cards.by_date(cards.build(players.open_for_registration(sport, area), request.user)),
+        'mine': players.my_events(request.user, sport) if request.user.is_authenticated else [],      # never filtered by area
     })
     return sports.remember(response, sport)
 
@@ -58,20 +61,21 @@ def public_events(request):
     sport = sports.current_or_only(request)
     if sport is None:
         return redirect('events:sports')
-    visible = Event.objects.exclude(status=Event.STATUS_DRAFT).filter(visibility=Event.VIS_PUBLIC)
-    if request.user.is_authenticated:
+    area = areas.current(request)
+    visible = area.filter(Event.objects.exclude(status=Event.STATUS_DRAFT).filter(visibility=Event.VIS_PUBLIC))
+    if request.user.is_authenticated:      # the visitor's own events are listed wherever they are played
         mine = Event.objects.filter(
             Q(director=request.user) | Q(roles__user=request.user) |
             Q(divisions__entries__player1=request.user) | Q(divisions__entries__player2=request.user))
         visible = (visible | mine.exclude(status=Event.STATUS_DRAFT)).distinct()
     by_status = {s: [] for s in ('live', 'upcoming', 'completed')}
-    for e in visible.filter(sport=sport).order_by('start_date', 'name').select_related('sport').prefetch_related(
+    for e in visible.filter(sport=sport).order_by('start_date', 'name').select_related('sport', 'host_club', 'city').prefetch_related(
             'meetings', Prefetch('divisions', queryset=Division.objects.with_spots())):
         past = e.has_ended and not e.is_live_now
         by_status['completed' if past else e.status].append(e)
-    return render(request, 'events/public_events.html', {
+    return render(request, 'events/public_events.html', {'area': area, **{
         s: cards.by_date(cards.build(events, request.user), newest_first=s == 'completed')
-        for s, events in by_status.items()})
+        for s, events in by_status.items()}})
 
 
 def join_with_code(request):
@@ -82,9 +86,13 @@ def join_with_code(request):
 
 
 def invite(request, code):
-    """Invitation link / QR target. Grants view access to private events."""
+    """Invitation link / QR target. Grants view access to private events. Works whatever area is chosen."""
+    if throttle.code_blocked(request):
+        messages.error(request, 'Too many join codes were tried from this network. Please wait 15 minutes and try again.')
+        return redirect('events:home')
     event = Event.objects.filter(join_code__iexact=code).first()
     if event is None or event.status == Event.STATUS_DRAFT:
+        throttle.count_bad_code(request)
         messages.error(request, f'No event uses the join code “{code}”. Check the code and try again.')
         return redirect('events:home')
     grant_invite(request, event)
@@ -201,7 +209,7 @@ def join(request, slug):
         preselected = next((d for d in divisions if str(d.pk) == str(d_param)), None)
     already = {e.division_id: e for e in existing}
     if preselected and preselected.pk in already:
-        messages.info(request, f'You are already registered in {preselected.name}.')
+        messages.info(request, f'You’re already registered in {preselected.name}.')
         return redirect('events:me', slug=event.slug)
     if preselected and request.method == 'GET' and preselected.spots_remaining == 0:
         messages.warning(request, f'{preselected.name} is full. Choose another division below.')
@@ -219,7 +227,7 @@ def join(request, slug):
             try:
                 entry, created = registration.register(
                     request.user, d, partner=form.cleaned_data['partner'],
-                    team_name=form.cleaned_data['team_name'])
+                    team_name=form.cleaned_data['team_name'], confirmed=form.cleaned_data['confirm'])
             except registration.RegistrationError as exc:
                 messages.error(request, str(exc))
             else:
@@ -230,14 +238,14 @@ def join(request, slug):
                     else:
                         messages.success(request, f"You're in! {entry.name} — {d.name}.")
                 else:
-                    messages.info(request, f'You were already registered in {d.name}.')
+                    messages.info(request, f'You’re already registered in {d.name}.')
                 return redirect('events:me', slug=event.slug)
     else:
         form = JoinForm(initial={'division': preselected}, divisions=queryset)
     return render(request, 'events/join.html', {
         'event': event, 'form': form, 'preselected': preselected, 'divisions': divisions,
         'existing': existing, 'available': [d for d in queryset if d.spots_remaining > 0],
-        'rules': rules_for(event, preselected),
+        'rules': rules_for(event, preselected), 'rules_needed': any(d.eligibility_note for d in queryset),
     })
 
 
@@ -264,7 +272,9 @@ def event_me(request, slug):
 
 @login_required
 def my_events(request):
-    return render(request, 'events/my_events.html', {'mine': players.my_events(request.user)})
+    """Every registration, wherever it is played: the area chosen for Discover never applies here."""
+    follows = ClubFollow.objects.filter(user=request.user).select_related('club__city').order_by('-is_home', 'club__name')
+    return render(request, 'events/my_events.html', {'mine': players.my_events(request.user), 'follows': follows})
 
 
 @require_POST
@@ -272,7 +282,7 @@ def my_events(request):
 def partner_respond(request, entry_id):
     accept = request.POST.get('answer') == 'accept'
     try:
-        entry = partners.respond(request.user, entry_id, accept)
+        entry = partners.respond(request.user, entry_id, accept, confirmed=request.POST.get('confirm') == 'on')
     except partners.PartnerError as exc:
         messages.error(request, str(exc))
         return redirect('events:my_events')

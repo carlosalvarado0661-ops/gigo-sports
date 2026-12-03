@@ -6,10 +6,11 @@
 <h1 class="sr-only">{{ current_sport.name }}</h1>
 {% include "events/partials/partner_invites.html" %}
 {% include "events/partials/alert_strip.html" %}
+{% include "events/partials/area_bar.html" %}
 <section class="first" aria-labelledby="open-h">
   <div class="section-head"><h2 id="open-h">Open for registration</h2><a href="{% url 'events:public_events' %}">All events</a></div>
   {% include "events/partials/event_days.html" with groups=open_groups key="open" %}
-  {% if not open_groups %}<div class="card flat empty-state">No events are open for registration right now.</div>{% endif %}
+  {% if not open_groups %}{% include "events/partials/area_empty.html" with what="No events are open for registration" %}{% endif %}
 </section>
 
 <div class="columns">
@@ -28,7 +29,8 @@
       <div class="event-row">
         <div>
           <h3><a href="{{ item.event.get_absolute_url }}">{{ item.event.name }}</a></h3>
-          <div class="meta">{{ item.event.venue }}{% if item.meeting %} · {{ item.meeting.title }}{% endif %}</div>
+          <div class="meta">{{ item.event.venue }}{% if item.event.city %}, {{ item.event.city.name }}{% endif %}{% if item.meeting %} · {{ item.meeting.title }}{% endif %}</div>
+          <div class="meta">Hosted by <a href="{{ item.event.host_club.get_absolute_url }}">{{ item.event.host_club.name }}</a></div>
         </div>
         <span class="chip live">Live</span>
       </div>
@@ -44,10 +46,10 @@
         <p class="kicker" style="margin-top:16px">Standings · {{ d.name }}</p>
         <ol class="leaders">{% for r in rows %}<li><span>{{ r.entry.name }}</span><span>{{ r.wins }}–{{ r.losses }}</span></li>{% endfor %}</ol>
       {% endfor %}
-      <a class="btn light block" style="margin-top:16px" href="{{ item.event.get_absolute_url }}">Follow event</a>
+      <a class="btn block" style="margin-top:16px" href="{% url 'events:schedule' item.event.slug %}">View live</a>
     </article>
   {% empty %}
-    <div class="card flat empty-state">No public events are in play right now.</div>
+    <div class="card flat empty-state">No public events are in play{% if not area.is_all %} near {{ area.city.label }}{% endif %} right now.</div>
   {% endfor %}
 </section>
 </div>

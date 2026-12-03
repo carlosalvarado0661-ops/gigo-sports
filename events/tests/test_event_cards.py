@@ -52,12 +52,12 @@ class ScheduleStatusTests(Base):
         for page in self.pages():
             self.assertContains(page, 'Club Open')
 
-    def test_published_league_names_the_week_but_never_a_match_time(self):
+    def test_published_league_names_the_week_and_its_start_but_never_a_court(self):
         add_teams(self.div, 4)
         self.week()
         for page in self.pages():
             self.assertContains(page, 'Week 1 schedule published')
-            self.assertNotContains(page, '6:00 PM')
+            self.assertContains(page, '<strong class="ec-time">6:00 PM</strong>', html=False)   # when the session starts
             self.assertNotContains(page, 'Court 1')
 
     def test_single_session_tournament_just_says_published(self):

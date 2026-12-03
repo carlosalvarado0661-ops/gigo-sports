@@ -73,8 +73,8 @@ class OrganizerRequest(models.Model):
 
 
 class Attempt(models.Model):
-    """A failed login or a reset request. Email and address are keyed hashes (see throttle.py)."""
-    LOGIN, RESET = 'login', 'reset'
+    """A failed login, a reset request or a wrong join code. Email and address are keyed hashes (see throttle.py)."""
+    LOGIN, RESET, CODE = 'login', 'reset', 'code'
 
     kind = models.CharField(max_length=5)
     email = models.CharField(max_length=64)

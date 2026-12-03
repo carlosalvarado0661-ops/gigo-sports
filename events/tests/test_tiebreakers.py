@@ -221,7 +221,8 @@ class Base(TestCase):
 
     def data(self, **over):
         e = Event.objects.get(pk=self.event.pk)
-        return {'name': e.name, 'kind': e.kind, 'venue': e.venue, 'address': '', 'description': '', 'start_date': e.start_date,
+        return {'name': e.name, 'kind': e.kind, 'host_club': e.host_club_id, 'venue': e.venue, 'address': '', 'city': e.city_id,
+                'description': '', 'start_date': e.start_date,
                 'visibility': e.visibility, 'status': e.status, 'registration_status': e.registration_status, 'forfeit_points': 11,
                 'ranking_basis': 'record', 'tiebreak_1': 'diff', 'tiebreak_2': 'h2h', 'tiebreak_3': 'scored', 'tiebreak_4': ''} | over
 

@@ -1,0 +1,23 @@
+{% extends "events/base.html" %}
+{% load pb %}
+{% block title %}Find a club{% endblock %}
+{% block content %}
+<div class="narrow">
+  <header class="page-head"><h1>Find a club</h1><p>Clubs host public leagues and tournaments on {{ app_name }}.</p></header>
+  <form method="get" class="card" role="search">
+    <label for="q">Club name or city</label>
+    <div class="copyfield"><input id="q" name="q" type="search" value="{{ q }}" autocomplete="off"><button class="btn" type="submit">Search</button></div>
+  </form>
+  {% for c in clubs %}
+    <a class="card" href="{{ c.get_absolute_url }}">
+      <div class="event-row">
+        <div><h3>{{ c.name }}</h3><span class="meta">{{ c.city.label }}</span></div>
+        <span class="chip">{{ c.listed }} event{{ c.listed|pluralize }}</span>
+      </div>
+    </a>
+  {% empty %}
+    <div class="card flat empty-state">{% if q %}No clubs match “{{ q }}”.{% else %}No clubs yet.{% endif %}</div>
+  {% endfor %}
+  <p style="text-align:center"><a class="text-link" href="{% url 'events:area' %}">Browse by city instead</a></p>
+</div>
+{% endblock %}

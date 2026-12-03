@@ -1,0 +1,9 @@
+{% load pb %}{% with next=request.get_full_path %}
+<div class="area-bar" aria-label="Where you are browsing">
+  <span class="area-now">{% icon 'pin' %}<span data-area-now>{{ area.label }}</span></span>
+  <a href="{% url 'events:area' %}?next={{ next|urlencode }}">Change</a>
+  {% if not area.is_all %}<form method="post" action="{% url 'events:area' %}">{% csrf_token %}<input type="hidden" name="area" value="all"><input type="hidden" name="next" value="{{ next }}"><button class="as-link">Browse all</button></form>{% endif %}
+  {% include "events/partials/locate_form.html" %}
+  <p class="area-msg" data-locate-msg role="status" aria-live="polite" hidden></p>
+</div>
+{% endwith %}

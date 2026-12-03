@@ -1,3 +1,4 @@
+import re
 import secrets
 from datetime import datetime, timedelta
 
@@ -48,6 +49,78 @@ class Sport(models.Model):
             slug='pickleball', defaults={'name': 'Pickleball', 'icon': 'paddle'})[0]
 
 
+class City(models.Model):
+    """A city GIGO Sports serves. Discover filters events by the city of their venue.
+
+    The coordinates are only used to pick the nearest city for "Use my location";
+    nothing about the visitor's own position is stored.
+    """
+    name = models.CharField(max_length=60)
+    state = models.CharField(max_length=2, help_text='Two-letter state, e.g. TX.')
+    slug = models.SlugField(max_length=70, unique=True)
+    latitude = models.DecimalField(max_digits=9, decimal_places=6)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6)
+    is_active = models.BooleanField(default=True, help_text='Offered in the city list.')
+
+    PILOT_SLUG = 'waco-tx'
+
+    class Meta:
+        ordering = ['name', 'state']
+        verbose_name_plural = 'cities'
+        constraints = [models.UniqueConstraint(fields=['name', 'state'], name='unique_city_state')]
+
+    def __str__(self):
+        return self.label
+
+    @property
+    def label(self):
+        return f'{self.name}, {self.state}'
+
+    @classmethod
+    def pilot(cls):
+        return cls.objects.get_or_create(slug=cls.PILOT_SLUG, defaults={
+            'name': 'Waco', 'state': 'TX', 'latitude': '31.549333', 'longitude': '-97.146670'})[0]
+
+    @classmethod
+    def named_in(cls, address):
+        """The active city an address names as "City, ST", if exactly one does."""
+        text = ' '.join((address or '').split()).casefold()
+        if not text:
+            return None
+        found = [c for c in cls.objects.filter(is_active=True)
+                 if re.search(rf'(^|,)\s*{re.escape(c.name.casefold())}\s*,\s*{re.escape(c.state.casefold())}\b', text)]
+        return found[0] if len(found) == 1 else None
+
+
+class Club(models.Model):
+    """An organization that hosts events. Its events may be played at other venues."""
+    name = models.CharField(max_length=120)
+    slug = models.SlugField(max_length=140, unique=True)
+    city = models.ForeignKey(City, on_delete=models.PROTECT, related_name='clubs')
+    address = models.CharField(max_length=200, blank=True, help_text='The club’s own facility, if it has one.')
+    about = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    PILOT_SLUG = 'waco-regional'
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+    def get_absolute_url(self):
+        return reverse('events:club', args=[self.slug])
+
+    @classmethod
+    def default(cls):
+        """The pilot club: events created without a host club belong to it, as events without a sport get the default sport."""
+        return cls.objects.filter(slug=cls.PILOT_SLUG).first() or cls.objects.get_or_create(
+            slug=cls.PILOT_SLUG, defaults={'name': 'Waco Regional Tennis & Fitness Center', 'city': City.pilot(),
+                                           'address': '900 Lake Shore Dr, Waco, TX 76708'})[0]
+
+
 def default_tiebreakers():
     return list(DEFAULT_TIEBREAKERS['record'])
 
@@ -71,8 +144,13 @@ class Event(models.Model):
     name = models.CharField(max_length=120)
     slug = models.SlugField(max_length=140, unique=True)
     kind = models.CharField(max_length=20, choices=KIND_CHOICES, default=KIND_LEAGUE)
-    venue = models.CharField(max_length=120)
+    host_club = models.ForeignKey(Club, on_delete=models.PROTECT, related_name='events',
+                                  help_text='The club running the event. It can play at another venue.')
+    venue = models.CharField(max_length=120, help_text='Where it is played.')
     address = models.CharField(max_length=200, blank=True)
+    city = models.ForeignKey(City, on_delete=models.PROTECT, null=True, blank=True, related_name='events',
+                             verbose_name='venue city',
+                             help_text='The city of the venue. Discover lists the event under this city.')
     description = models.TextField(blank=True)
     start_date = models.DateField()
     end_date = models.DateField(null=True, blank=True)
@@ -106,6 +184,10 @@ class Event(models.Model):
                 raise ValidationError('Ranking rules are locked because play has started.')
         if self.sport_id is None:
             self.sport = Sport.default()
+        if self.host_club_id is None:
+            self.host_club = Club.default()
+        if self.city_id is None and self._state.adding:
+            self.city = City.named_in(self.address)      # only when the address itself names the city
         if not self.slug:
             base = slugify(self.name)[:120] or 'event'
             slug, n = base, 2
@@ -184,6 +266,44 @@ class EventRole(models.Model):
         return f'{display_name_for(self.user)} — {self.get_role_display()} ({self.event})'
 
 
+class ClubRole(models.Model):
+    """Staff of a club.
+
+    A director manages every event the club hosts and its staff. An organizer
+    creates events for the club and manages only the events they direct or are
+    given a role in. Following a club or joining its events never grants either.
+    """
+    DIRECTOR, ORGANIZER = 'director', 'organizer'
+    ROLE_CHOICES = [(DIRECTOR, 'Club director'), (ORGANIZER, 'Organizer')]
+    club = models.ForeignKey(Club, on_delete=models.CASCADE, related_name='staff')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='club_roles')
+    role = models.CharField(max_length=10, choices=ROLE_CHOICES)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['club', 'user'], name='one_role_per_club')]
+
+    def __str__(self):
+        return f'{display_name_for(self.user)} — {self.get_role_display()} ({self.club})'
+
+
+class ClubFollow(models.Model):
+    """A player following a club. One of them may be their home club. No rights come with it."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='club_follows')
+    club = models.ForeignKey(Club, on_delete=models.CASCADE, related_name='followers')
+    is_home = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'club'], name='follow_club_once'),
+            models.UniqueConstraint(fields=['user'], condition=Q(is_home=True), name='one_home_club'),
+        ]
+
+    def __str__(self):
+        return f'{display_name_for(self.user)} follows {self.club}'
+
+
 class DivisionQuerySet(models.QuerySet):
     def with_spots(self):
         """Count the taken spots of many divisions in one query."""
@@ -208,6 +328,10 @@ class Division(models.Model):
     capacity = models.PositiveSmallIntegerField(
         help_text='Team spots for fixed doubles, player spots for a scramble.')
     playoff_size = models.PositiveSmallIntegerField(choices=PLAYOFF_CHOICES, default=0)
+    eligibility_note = models.CharField(
+        max_length=200, blank=True, verbose_name='Who may enter (optional)',
+        help_text='For example “Women 50 and over” or “Rated 3.5 or below”. Players confirm it when they join; '
+                  'for doubles, each partner with an account confirms. Leave empty for no confirmation.')
     seeds = models.JSONField(default=list, blank=True)  # entry ids in seed order once published
     seeds_published = models.BooleanField(default=False)
     seeded_from = models.JSONField(default=list, blank=True)  # standings order when seeds were published
@@ -300,6 +424,10 @@ class Entry(models.Model):
                                  related_name='replaced_by')
     created_at = models.DateTimeField(auto_now_add=True)
     withdrawn_at = models.DateTimeField(null=True, blank=True)
+    # When each person confirmed the division's eligibility note themselves. Blank when they never did:
+    # entries from before the note existed, staff registrations, and partners without an account.
+    player1_confirmed_at = models.DateTimeField(null=True, blank=True)
+    player2_confirmed_at = models.DateTimeField(null=True, blank=True)
 
     objects = EntryQuerySet.as_manager()
 

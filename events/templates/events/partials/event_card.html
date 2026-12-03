@@ -5,7 +5,9 @@
     <header class="ec-head">
       <div>
       <h4><a href="{{ e.get_absolute_url }}">{{ e.name }}</a>{% if e.status == 'live' %} <span class="chip live">Live</span>{% endif %}{% if e.visibility == 'private' %} <span class="chip">Private</span>{% endif %}</h4>
-      <p class="ec-venue">{{ e.venue }} · {% if e.is_league %}League{% else %}Tournament{% endif %}{% if e.end_date and e.end_date != e.start_date %} · {{ e.start_date|date:"M j" }}–{% if e.start_date|date:"Ym" == e.end_date|date:"Ym" %}{{ e.end_date|date:"j" }}{% else %}{{ e.end_date|date:"M j" }}{% endif %}{% endif %}</p>
+      <p class="ec-venue">{% if card.starts %}<strong class="ec-time">{{ card.starts|t12 }}</strong> · {% endif %}{{ e.venue }}{% if e.city %}, {{ e.city.name }}{% endif %} · {% if e.is_league %}League{% else %}Tournament{% endif %}{% if e.end_date and e.end_date != e.start_date %} · {{ e.start_date|date:"M j" }}–{% if e.start_date|date:"Ym" == e.end_date|date:"Ym" %}{{ e.end_date|date:"j" }}{% else %}{{ e.end_date|date:"M j" }}{% endif %}{% endif %}</p>
+      <p class="ec-host">{% icon 'flag' %}Hosted by <a href="{{ e.host_club.get_absolute_url }}">{{ e.host_club.name }}</a></p>
+      {% if card.live %}<a class="btn small live-btn" href="{% url 'events:schedule' e.slug %}" aria-label="View live: {{ e.name }}">View live</a>{% endif %}
       </div>
       {% if many != 1 %}{% include "events/partials/schedule_status.html" %}{% endif %}
     </header>

@@ -2,8 +2,12 @@
 
 Within one event, courts, teams and players may never overlap, even in two
 meetings on the same day. Other events belong to other schedules (often other
-organizers), so a clash there is only a warning, and it names the other event
-only when the same director runs it.
+organizers or other clubs), so a clash there is only a warning.
+
+Two events share courts when they are played at the same venue in the same
+city, whichever club hosts them: clubs can share a facility. The warning names
+the other event only when the same director runs it; otherwise it says
+"another event", so no other club's event, private or not, is revealed.
 """
 from collections import defaultdict
 
@@ -66,8 +70,20 @@ def same_event_matches(meeting):
 def other_event_matches(meeting, user_ids):
     event = meeting.event
     return list(_placed().filter(meeting__date=meeting.date, meeting__status__in=PUBLISHED).exclude(event=event)
-                .filter(Q(lineup__user_id__in=user_ids) | Q(event__director_id=event.director_id,
-                                                             event__venue__iexact=event.venue)).distinct())
+                .filter(Q(lineup__user_id__in=user_ids) | same_courts(event)).distinct())
+
+
+def same_courts(event):
+    """Events played on the same courts: same venue in the same city. Without a venue city
+    (events not yet reviewed) only the same director's events at that venue are compared."""
+    where = Q(event__venue__iexact=event.venue)
+    return where & (Q(event__city_id=event.city_id) if event.city_id else Q(event__director_id=event.director_id))
+
+
+def shares_courts(event, other):
+    if event.venue.casefold() != other.venue.casefold():
+        return False
+    return other.city_id == event.city_id if event.city_id else other.director_id == event.director_id
 
 
 def _user_ids(keys):
@@ -75,6 +91,7 @@ def _user_ids(keys):
 
 
 def _event_label(event, other):
+    """The other event's name only when the same director runs it; never another club's or a private event's."""
     return other.name if other.director_id == event.director_id else 'another event'
 
 
@@ -112,8 +129,7 @@ def cross_meeting_conflicts(meeting, matches) -> list[dict]:
             where = _event_label(meeting.event, o.event)
             if keys & o_people:
                 add(m, 'other_event', False, f'a player is also scheduled in {where} at this time')
-            if (m.court is not None and m.court == o.court and o.event.director_id == meeting.event.director_id
-                    and o.event.venue.casefold() == meeting.event.venue.casefold()):
+            if m.court is not None and m.court == o.court and shares_courts(meeting.event, o.event):
                 add(m, 'other_event', False, f'{where} also uses court {m.court} at {meeting.event.venue}')
     unique = {}
     for c in out:

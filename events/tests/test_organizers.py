@@ -8,7 +8,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from events.models import Division, Event
+from events.models import City, Club, Division, Event
 from events.permissions import is_organizer
 from events.services import organizers, registration, scheduling, scoring
 from users.models import OrganizerRequest
@@ -50,7 +50,8 @@ class OrganizerAccessTests(TestCase):
         self.as_(self.user)
         self.assertContains(self.client.get(reverse('events:org_dashboard')), 'Create your first event')
         self.client.post(reverse('events:org_event_new'), {
-            'name': 'Oak Opener', 'kind': 'league', 'venue': 'Oak Courts', 'address': '', 'description': '',
+            'name': 'Oak Opener', 'kind': 'league', 'host_club': Club.default().pk, 'venue': 'Oak Courts', 'address': '',
+            'city': City.pilot().pk, 'description': '',
             'start_date': timezone.localdate() + timedelta(days=9), 'visibility': 'public', 'status': 'upcoming',
             'registration_status': 'open', 'ranking_basis': Event._meta.get_field('ranking_basis').default,
             'forfeit_points': Event._meta.get_field('forfeit_points').default})

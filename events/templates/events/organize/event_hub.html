@@ -20,6 +20,13 @@
     {% if event.has_ended %}<a class="btn small light" href="{% url 'events:org_event_edit' event.slug %}">Change dates</a>
     {% else %}<button class="btn small light">{% if event.registration_status == 'open' %}Close{% else %}Open{% endif %} registration</button>{% endif %}
   </form>
+  {% if event.visibility == 'private' %}
+  <form class="division-line" method="post" action="{% url 'events:org_event_quick' event.slug %}">
+    {% csrf_token %}<input type="hidden" name="what" value="new_code">
+    <div><strong>Private join code</strong><span class="meta">{{ event.join_code }} · anyone with it can view the event and register while registration is open</span></div>
+    <button class="btn small light" data-confirm="Make a new code? The old code, link and printed QR codes stop working. Registered players keep their access.">New code</button>
+  </form>
+  {% endif %}
   <form class="division-line" method="post" action="{% url 'events:org_event_quick' event.slug %}">
     {% csrf_token %}<input type="hidden" name="what" value="player_scoring">
     <div><strong>Player scoring</strong><span class="meta">{% if event.player_scoring %}Players can enter their own scores{% else %}Staff only{% endif %}</span></div>

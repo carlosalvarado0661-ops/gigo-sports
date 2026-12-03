@@ -1,5 +1,6 @@
 from django.urls import path
 
+from . import discover_views as discover
 from . import organize_views as org
 from . import pwa, views
 
@@ -15,6 +16,12 @@ urlpatterns = [
     path('sw.js', pwa.service_worker, name='service_worker'),
     path('offline/', pwa.offline, name='offline'),
     path('events/', views.public_events, name='public_events'),
+    path('area/', discover.area_choose, name='area'),
+    path('area/locate/', discover.area_locate, name='area_locate'),
+    path('clubs/', discover.clubs, name='clubs'),
+    path('c/<slug:slug>/', discover.club_detail, name='club'),
+    path('c/<slug:slug>/qr.svg', discover.club_qr, name='club_qr'),
+    path('c/<slug:slug>/follow/', discover.club_follow, name='club_follow'),
     path('me/', views.my_events, name='my_events'),
     path('updates/', views.alerts_view, name='alerts'),
     path('updates/<int:pk>/', views.alert_open, name='alert_open'),

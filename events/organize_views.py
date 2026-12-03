@@ -15,8 +15,9 @@ from django.views.decorators.http import require_POST
 
 from .forms import (DivisionForm, EventForm, MatchEditForm, MeetingForm, NewDateForm, OrganizerRequestForm, PlanForm, RequestedPairingForm,
                     ScoreForm, StaffEntryForm, StaffForm, SubstituteForm)
-from .models import Division, Entry, Event, EventRole, Match, Meeting, MeetingPlan, RequestedPairing, ScoreAudit
-from .permissions import can_change_staff, can_manage, is_organizer, manager_required, roles_for, scorekeeper_required
+from .models import Division, Entry, Event, EventRole, new_join_code, Match, Meeting, MeetingPlan, RequestedPairing, ScoreAudit
+from .permissions import (can_change_staff, can_manage, directed_clubs, is_organizer, manager_required, organizer_clubs,
+                          roles_for, scorekeeper_required)
 from .services import match_changes, organizers, playoffs, proposals, registration, review, roster, scheduling
 from .services.alerts import alerting
 from .services.dates import focus_meeting, today
@@ -36,8 +37,8 @@ def _int_or_none(v):
 @login_required
 def dashboard(request):
     user = request.user
-    events = (Event.objects.filter(Q(director=user) | Q(roles__user=user)).distinct()
-              .order_by('-start_date') if not user.is_superuser else Event.objects.order_by('-start_date'))
+    events = (Event.objects.filter(Q(director=user) | Q(roles__user=user) | Q(host_club__in=directed_clubs(user)))
+              .distinct().order_by('-start_date') if not user.is_superuser else Event.objects.order_by('-start_date'))
     rows = []
     for e in events:
         roles = roles_for(user, e)
@@ -98,7 +99,7 @@ def organizer_requests(request):
 def event_create(request):
     if not is_organizer(request.user):
         raise PermissionDenied('Only organizers can create events.')
-    form = EventForm(request.POST or None)
+    form = EventForm(request.POST or None, clubs=organizer_clubs(request.user))
     if request.method == 'POST' and form.is_valid():
         event = form.save(commit=False)
         event.director = request.user
@@ -161,6 +162,13 @@ def event_quick(request, event):
         event.status = request.POST['value']
         event.save(update_fields=['status'])
         messages.success(request, f'Event status: {event.get_status_display()}.')
+    elif what == 'new_code' and event.visibility == Event.VIS_PRIVATE:
+        event.join_code = new_join_code()
+        while Event.objects.filter(join_code=event.join_code).exclude(pk=event.pk).exists():
+            event.join_code = new_join_code()
+        event.save(update_fields=['join_code'])
+        messages.success(request, f'New join code: {event.join_code}. The old code, link and QR code no longer work. '
+                                  'Registered players keep their access.')
     elif what == 'player_scoring':
         event.player_scoring = not event.player_scoring
         event.save(update_fields=['player_scoring'])
