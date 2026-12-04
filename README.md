@@ -208,6 +208,10 @@ PostgreSQL, debug off, HTTPS-only cookies, static files served by WhiteNoise.
 
 **One-time setup**
 
+Quickest: on Render choose **New > Blueprint** and pick the repository. `render.yaml` creates the
+free PostgreSQL database and the web service together, generates `DJANGO_SECRET_KEY` and fills
+`DATABASE_URL`; then continue at step 4. By hand instead:
+
 1. Push this project to a **private** GitHub repository (the logo icons are in git).
 2. On Render, create a **PostgreSQL** database. Copy its *Internal Database URL*.
 3. Create a **Web Service** from the repository, branch `main`, runtime Python:

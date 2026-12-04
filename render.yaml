@@ -1,0 +1,33 @@
+# Render Blueprint: on Render choose New > Blueprint and pick this repository.
+# It creates the PostgreSQL database and the web service together. Render generates
+# DJANGO_SECRET_KEY itself and fills DATABASE_URL from the database, so no secret is
+# typed by hand or stored in git. Plans are free; change them in Render if needed.
+databases:
+  - name: gigo-sports-db
+    databaseName: gigo
+    user: gigo
+    plan: free
+    region: ohio
+
+services:
+  - type: web
+    name: gigo-sports
+    runtime: python
+    plan: free
+    region: ohio
+    branch: main
+    buildCommand: ./build.sh
+    startCommand: gunicorn pickleball_site.wsgi:application
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: gigo-sports-db
+          property: connectionString
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_DEBUG
+        value: "0"
+      - key: PYTHON_VERSION
+        value: 3.14.5
+      - key: WEB_CONCURRENCY
+        value: "2"
