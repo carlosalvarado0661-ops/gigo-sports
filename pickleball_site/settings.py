@@ -1,13 +1,22 @@
 """
-Django settings for the local GIGO Sports pilot.
+Django settings for GIGO Sports.
 
-This configuration is for local development only. It always uses a SQLite
-database file stored inside the PickleballApp folder.
+With no environment variables this is the local setup: DEBUG on, a SQLite file
+inside the PickleballApp folder, email printed to the console.
+
+On Render (see README, "Deploying to Render") environment variables switch on
+the deployed setup: DATABASE_URL (PostgreSQL), DJANGO_SECRET_KEY, DJANGO_DEBUG=0,
+HTTPS-only cookies, and static files served by WhiteNoise. Render sets RENDER and
+RENDER_EXTERNAL_HOSTNAME itself.
 """
 
 import os
 import sys
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+
+from .deploy import database_from_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -20,10 +29,20 @@ SECRET_KEY = os.environ.get(
 
 DEBUG = os.environ.get('DJANGO_DEBUG', '1') == '1'
 
+# Running as the live site: on Render (which sets RENDER=true) or when DJANGO_DEPLOYED=1.
+DEPLOYED = os.environ.get('RENDER') == 'true' or os.environ.get('DJANGO_DEPLOYED') == '1'
+if DEPLOYED and (DEBUG or 'DJANGO_SECRET_KEY' not in os.environ):
+    raise ImproperlyConfigured('The live site needs DJANGO_DEBUG=0 and its own DJANGO_SECRET_KEY.')
+
 ALLOWED_HOSTS = ['127.0.0.1', 'localhost', 'testserver']
 # Allow phones on the same Wi-Fi to reach `runserver 0.0.0.0:8000` if desired.
 _extra_hosts = os.environ.get('DJANGO_EXTRA_HOSTS', '')
 ALLOWED_HOSTS += [h.strip() for h in _extra_hosts.split(',') if h.strip()]
+# The live site's own name(s): Render's onrender.com address, plus any custom domain.
+_live_hosts = [h.strip() for h in [os.environ.get('RENDER_EXTERNAL_HOSTNAME', '')]
+               + os.environ.get('DJANGO_ALLOWED_HOSTS', '').split(',') if h.strip()]
+ALLOWED_HOSTS += _live_hosts
+CSRF_TRUSTED_ORIGINS = [f'https://{h}' for h in _live_hosts]
 
 
 INSTALLED_APPS = [
@@ -38,7 +57,9 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    'pickleball_site.deploy.ClientAddressMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -68,9 +89,10 @@ TEMPLATES = [
 WSGI_APPLICATION = 'pickleball_site.wsgi.application'
 
 
-# Database: local SQLite file inside PickleballApp.
-# transaction_mode IMMEDIATE makes every atomic block take the write lock up
-# front, so two registrations for the last spot are serialized.
+# Database: local SQLite file inside PickleballApp, or PostgreSQL from DATABASE_URL.
+# With SQLite, transaction_mode IMMEDIATE makes every atomic block take the write
+# lock up front, so two registrations for the last spot are serialized. PostgreSQL
+# serializes them with the row lock registration already takes (select_for_update).
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
@@ -87,6 +109,8 @@ DATABASES = {
         },
     }
 }
+if os.environ.get('DATABASE_URL'):
+    DATABASES['default'] = database_from_url(os.environ['DATABASE_URL'])
 
 AUTHENTICATION_BACKENDS = [
     'users.backends.EmailBackend',
@@ -110,15 +134,32 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = 'static/'
+# `collectstatic` gathers every static file here; WhiteNoise serves them on the live site.
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    # Live: compressed files with content hashes in their names, cached for a year.
+    'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage' if DEPLOYED
+                    else 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+}
 
 # Uploaded profile photos. Served only through a signed-in view, never as public files.
-MEDIA_ROOT = BASE_DIR / 'media'
+# On Render, point DJANGO_MEDIA_ROOT at a persistent disk; otherwise photos vanish on each deploy.
+MEDIA_ROOT = Path(os.environ['DJANGO_MEDIA_ROOT']) if os.environ.get('DJANGO_MEDIA_ROOT') else BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# Email goes to the console during local development.
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
-DEFAULT_FROM_EMAIL = 'GIGO Sports <no-reply@localhost>'
+# Email is printed to the console (on Render: the service's logs) unless an SMTP server is set.
+if os.environ.get('EMAIL_HOST'):
+    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+    EMAIL_HOST = os.environ['EMAIL_HOST']
+    EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
+    EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
+    EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+    EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', '1') == '1'
+else:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+DEFAULT_FROM_EMAIL = os.environ.get('DJANGO_FROM_EMAIL', 'GIGO Sports <no-reply@localhost>')
 
 # Reset links last one hour.
 PASSWORD_RESET_TIMEOUT = 60 * 60
@@ -138,3 +179,22 @@ LOGOUT_REDIRECT_URL = 'events:public_events'
 
 # Discover shows events near this city until a visitor picks another one (slug of an events.City).
 GIGO_DEFAULT_CITY = os.environ.get('GIGO_DEFAULT_CITY', 'waco-tx')
+
+# Live site only: HTTPS everywhere, and the visitor's real address from Render's proxy.
+PROXY_HOPS = int(os.environ.get('DJANGO_PROXY_HOPS', '1')) if DEPLOYED else 0
+if DEPLOYED:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    # Browsers remember to use HTTPS only. Starts at one hour; raise it once the site is settled.
+    SECURE_HSTS_SECONDS = int(os.environ.get('DJANGO_HSTS_SECONDS', '3600'))
+    # Not for an onrender.com address: its other subdomains are other Render customers' sites, and the
+    # browser preload list is a long commitment. Revisit both with a custom domain of your own.
+    SILENCED_SYSTEM_CHECKS = ['security.W005', 'security.W021']
+    LOGGING = {
+        'version': 1,
+        'disable_existing_loggers': False,
+        'handlers': {'console': {'class': 'logging.StreamHandler'}},
+        'root': {'handlers': ['console'], 'level': 'WARNING'},     # errors appear in Render's logs
+    }

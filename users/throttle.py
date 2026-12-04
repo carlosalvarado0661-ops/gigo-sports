@@ -5,7 +5,8 @@ Emails and addresses are stored only as keyed hashes. Limits follow the email
 that was typed, so they behave the same whether or not the account exists.
 
 The address is REMOTE_ADDR. Forwarded headers can be faked, so they are not
-used; behind a proxy, configure the server to set REMOTE_ADDR first.
+read here; on the live site pickleball_site.deploy.ClientAddressMiddleware sets
+REMOTE_ADDR from the one entry Render's own proxy wrote.
 """
 from datetime import timedelta
 

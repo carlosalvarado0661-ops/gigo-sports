@@ -3,6 +3,9 @@ djangovenv/
 __pycache__/
 *.pyc
 *.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
 .env
 
 # Personal reference screenshots and uploaded photos stay out of git
@@ -10,7 +13,11 @@ references/
 Users_interface_.zip
 media/
 
-# The GIGO Sports logo is private: the artwork and every icon made from it stay out of git
+# The original logo artwork and design mockups stay out of git. The icons made from the
+# artwork (events/static/events/icons/) are tracked so the live site has them; keep the
+# GitHub repository private.
 Navy Bicycle Kick Soccer Silhouette.png
 a_clean_modern_web_ui_mockup_*.png
-events/static/events/icons/
+
+# Made by `collectstatic` on each deploy
+staticfiles/

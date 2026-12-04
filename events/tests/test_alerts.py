@@ -1,4 +1,5 @@
 """In-app updates when someone's match changes."""
+import re
 from datetime import time
 
 from django.test import TestCase
@@ -289,7 +290,9 @@ class PageTests(Base):
     def test_nobody_can_see_or_open_someone_elses(self):
         theirs = Alert.objects.get(user=self.teams[1].player1)
         self.assertEqual(self.client.get(reverse('events:alert_open', args=[theirs.pk])).status_code, 404)
-        self.assertNotContains(self.client.get(reverse('events:alerts')), 'T1')
+        page = self.client.get(reverse('events:alerts')).content.decode()
+        page = re.sub(r'name="csrfmiddlewaretoken" value="[^"]*"', '', page)   # random: contains T1 1.6% of the time
+        self.assertNotIn('T1', page)
         self.assertIsNone(Alert.objects.get(pk=theirs.pk).read_at)
         self.client.logout()
         self.assertEqual(self.client.get(reverse('events:alerts')).status_code, 302)
