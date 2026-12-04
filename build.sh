@@ -6,3 +6,4 @@ set -o errexit
 pip install -r requirements.txt
 python manage.py collectstatic --no-input
 python manage.py migrate --no-input
+python manage.py make_owner      # no-op unless GIGO_OWNER_EMAIL is set (see the README)

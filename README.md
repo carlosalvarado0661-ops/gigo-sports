@@ -231,9 +231,13 @@ free PostgreSQL database and the web service together, generates `DJANGO_SECRET_
      | `GIGO_ORGANIZER_EMAILS` | who is told about organizer requests (otherwise every site admin) |
 
    The site refuses to start on Render with debug on or without its own secret key.
-4. After the first deploy, in the service's **Shell**: `python manage.py createsuperuser`,
-   then `python manage.py club_role waco-regional <your email> director`. The migrations
-   already created the Waco Regional club. (Without a shell, add the club role in `/admin/`.)
+4. Make yourself the owner. The migrations already created the Waco Regional club.
+   - **Free plan (no Shell):** sign up on the live site with your own password, then in Render
+     add the environment variable `GIGO_OWNER_EMAIL` = that email and deploy again.
+     `build.sh` runs `make_owner`, which makes that account a site admin and Waco Regional
+     director. No password ever goes into a setting.
+   - **With a Shell:** `python manage.py createsuperuser`, then
+     `python manage.py club_role waco-regional <your email> director`.
 5. Never run `seed_demo` or `demo_clubs` on Render: their password is in this README.
 
 **Every change after that:** work and test locally on a branch, merge into `main`, push.
