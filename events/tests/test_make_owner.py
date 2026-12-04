@@ -30,7 +30,7 @@ class MakeOwnerTests(TestCase):
         self.assertFalse(ClubRole.objects.exists())
 
     def test_waits_when_nobody_has_signed_up_with_that_email(self):
-        self.assertIn('Sign up on the site, then deploy again', run('nobody@test.example'))
+        self.assertIn('Sign up on the site, then restart or deploy', run('nobody@test.example'))
         self.assertFalse(ClubRole.objects.exists())
 
     def test_promotes_the_existing_account_once(self):
@@ -49,3 +49,11 @@ class MakeOwnerTests(TestCase):
         other.refresh_from_db()
         self.assertFalse(other.is_superuser)
         self.assertFalse(ClubRole.objects.filter(user=other).exists())
+
+    def test_a_database_error_never_stops_the_site_from_starting(self):
+        from django.db import OperationalError
+        with mock.patch('events.management.commands.make_owner.Command.promote', side_effect=OperationalError('down')):
+            err = io.StringIO()
+            with mock.patch.dict(os.environ, {'GIGO_OWNER_EMAIL': 'owner@test.example'}):
+                call_command('make_owner', stdout=io.StringIO(), stderr=err)
+        self.assertIn('could not be reached', err.getvalue())

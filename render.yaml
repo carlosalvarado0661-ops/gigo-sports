@@ -17,7 +17,8 @@ services:
     region: ohio
     branch: main
     buildCommand: ./build.sh
-    startCommand: gunicorn pickleball_site.wsgi:application
+    # make_owner runs at each start, so changing GIGO_OWNER_EMAIL needs no rebuild (see the README).
+    startCommand: python manage.py make_owner && gunicorn pickleball_site.wsgi:application
     envVars:
       - key: DATABASE_URL
         fromDatabase:

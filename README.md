@@ -216,7 +216,7 @@ free PostgreSQL database and the web service together, generates `DJANGO_SECRET_
 2. On Render, create a **PostgreSQL** database. Copy its *Internal Database URL*.
 3. Create a **Web Service** from the repository, branch `main`, runtime Python:
    - Build command: `./build.sh` (installs requirements, collects static files, runs migrations)
-   - Start command: `gunicorn pickleball_site.wsgi:application`
+   - Start command: `python manage.py make_owner && gunicorn pickleball_site.wsgi:application`
    - Environment variables:
 
      | Variable | Value |
@@ -233,9 +233,10 @@ free PostgreSQL database and the web service together, generates `DJANGO_SECRET_
    The site refuses to start on Render with debug on or without its own secret key.
 4. Make yourself the owner. The migrations already created the Waco Regional club.
    - **Free plan (no Shell):** sign up on the live site with your own password, then in Render
-     add the environment variable `GIGO_OWNER_EMAIL` = that email and deploy again.
-     `build.sh` runs `make_owner`, which makes that account a site admin and Waco Regional
-     director. No password ever goes into a setting.
+     add the environment variable `GIGO_OWNER_EMAIL` = that email and save. The site restarts and
+     its start command runs `make_owner`, which makes that account a site admin and Waco Regional
+     director (if you set it before signing up, use *Manual Deploy > Restart service* afterwards).
+     No password ever goes into a setting.
    - **With a Shell:** `python manage.py createsuperuser`, then
      `python manage.py club_role waco-regional <your email> director`.
 5. Never run `seed_demo` or `demo_clubs` on Render: their password is in this README.
