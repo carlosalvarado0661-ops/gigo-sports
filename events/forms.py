@@ -214,6 +214,10 @@ class PlanForm(forms.ModelForm):
 
 
 class RequestedPairingForm(forms.Form):
+    # Its fields sit inside the planner's one big form. A browser-required empty select there would
+    # silently block "Save settings" and "Generate"; the server checks them when "Add pairing" is used.
+    use_required_attribute = False
+
     entry_a = forms.ModelChoiceField(queryset=Entry.objects.none(), label='Team')
     entry_b = forms.ModelChoiceField(queryset=Entry.objects.none(), label='vs')
 
